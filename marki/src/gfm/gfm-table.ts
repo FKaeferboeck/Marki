@@ -1,5 +1,5 @@
 import { BlockTraits_, BlockTraits, castExtensionBlock } from "../traits.js";
-import { isSpaceLine, LogicalLine, LogicalLine_text, LogicalLine_with_cmt, Slice, sliceLine, sliceLine_fromTo, standardBlockStart } from "../linify.js";
+import { isSpaceLine, lineContent, LogicalLine, LogicalLine_text, LogicalLine_with_cmt, Slice, sliceLine, sliceLine_fromTo, standardBlockStart } from "../linify.js";
 import { AnyBlock, Block_Extension, ExtensionBlockType, InlineContent } from "../markdown-types.js";
 import { MarkdownParserTraits } from "../markdown-parser.js";
 import { Inserter, MarkdownRendererInstance, MarkdownRendererTraits } from "../renderer/renderer.js";
@@ -16,7 +16,9 @@ const halign_finder: Record<string, TabularHalign> = { '<': "left",  '>': "right
 
 export interface TabularColumnFormat {
     halign: TabularHalign;
-    hsep?: boolean; // vertical line at the right edge of the column
+    hsep?: boolean; // vertical line at the left edge of the column
+    hsep_r?: boolean; // vertical line at the right edge of the column; only applies to the last column
+    headerCol?: boolean; // if instead of (or in addition to) a header row we have a header column, and this is it
 }
 
 export interface TableCell extends MarkdownTabularCellStyle // bottom border
@@ -57,33 +59,66 @@ interface GFM_TableTraits_Extra {
     allowMultilineHeaders: boolean;
     arrowAlignmentMarker:  boolean;
     allowRowContinuations: boolean; // can a table row be split over multiple source lines by using "|\" at the end?
+    allowSepLines: boolean;
 }
 
 type GFM_TableTraits = BlockTraits<ExtensionBlockType, MarkdownTabular, GFM_TableTraits_Extra>;
 
 
-const rex_delimRow_GFM   = /^\s*\|?\s*(:?-+:?\s*(?:\|?\s*:?-+:?\s*)*)\|?\s*$/;
-const rex_delimRow_arrow = /^\s*\|?\s*(:?-+:?\s*(?:\|?\s*:?-+:?\s*)*|-*(?:<>?|><?)-*)\|?\s*$/; // TODO!! Fix
-
-function isDelimiterRow(this: GFM_TableTraits, LL: LogicalLine): false | TabularColumnFormat[] {
+function processDelimiterRow(LL: LogicalLine, traits: GFM_TableTraits) {
     if (!standardBlockStart(LL))
         return false;
-    if (/^\s*-+\s*$/.test(LL.content)) // valid syntax, but interpretation as a SETEXT header takes precedence
-        return false;
-    let rexres = (this.arrowAlignmentMarker ? rex_delimRow_arrow : rex_delimRow_GFM).exec(LL.content);
-    if (!rexres)
+    if(!/^[\s\-:><H]*\|[\s\-|:><H]*$/.test(LL.content))
         return false;
 
-    return rexres[1].split('|').map(s => {
-        s = s.trim();
-        const H: TabularColumnFormat = { halign: (s.startsWith(':') ? s.endsWith(':') ? "center" : "left"
-                                                                    : s.endsWith(':') ? "right"  : null) };
-        if(!H.halign && this.arrowAlignmentMarker) { // null => might be arrow halign syntax
-            rexres = /[<>]+/.exec(s);
-            H.halign = halign_finder[rexres?.[0] || ''] || null;
+    const rex = /\s*(\\*\|)\s*/g,  s = LL.content;
+    const formats: TabularColumnFormat[] = [];
+    let startPos = 0,  H: TabularColumnFormat = { halign: null };
+
+    while(true) {
+        const rexres = rex.exec(s);
+        if(rexres && (rexres[1].length % 2) === 0) // even length == odd number of backslashes == escaped pipe
+            continue;
+
+        const s_col = s.slice(startPos, rexres?.index).trim();
+        if(s_col) {
+            const rexres1 = /^(?::?-+:?|-*(><?|<>?)-*)$/.exec(s_col);
+            if(!rexres1)
+                return false;
+            H.halign = (s_col.startsWith(':') ? s_col.endsWith(':') ? "center" : "left"
+                                              : s_col.endsWith(':') ? "right"  : null);
+            if(!H.halign && (H.halign = halign_finder[rexres1[1]] || null) && !traits.arrowAlignmentMarker)
+                return false; // arrow alignment marker found, but not allowed in this configuration
         }
-        return H;
-    });
+        if(startPos > 0 || s_col) { // the only time it's not a real column is empty space before the first "|"
+            formats.push(H);
+            H = { halign: null };
+        }
+
+        if(!rexres) {
+            if(s_col)
+                return formats; // ending without a closing "|"
+            break;
+        }
+        if(traits.allowSepLines && s[rex.lastIndex] === '|') {
+            H.hsep = true;
+            ++rex.lastIndex;
+        }
+        if(traits.arrowAlignmentMarker && s[rex.lastIndex] === 'H') {
+            H.headerCol = true;
+            ++rex.lastIndex;
+        }
+        startPos = rex.lastIndex;
+    }
+    // we arrive here if we ended on a closing "|"
+    H = formats.pop()!;
+    if(!H || formats.length === 0) // impossible
+        return false;
+    if(H.headerCol)
+        return false;
+    if(H.hsep)
+        formats[formats.length - 1].hsep_r = true;
+    return formats;
 }
 
 
@@ -162,7 +197,7 @@ export const gfm_table_traits: GFM_TableTraits = {
     continuesHere(LL) {
         if(LL.type !== "text")
             return "end";
-
+        console.log(`Continue [${LL.content}]`)
         // See paragraph.ts for an explanation of this property:
         if(LL.isSoftContainerContinuation)
             return "soft";
@@ -172,7 +207,8 @@ export const gfm_table_traits: GFM_TableTraits = {
             return "soft";
         }
 
-        const format = isDelimiterRow.call(this.traits, LL);
+        const format = processDelimiterRow(LL, this.traits);
+        console.log('In!', format, this.B.nColumns)
         if(!format || format.length !== this.B.nColumns)
             /* This is an impossible case since we only try to parse a GFM table if those lines were rejectes as paragraph content,
              * which operation already checked the column counts.
@@ -186,6 +222,7 @@ export const gfm_table_traits: GFM_TableTraits = {
 
     postprocessContentLine(LL, bct) {
         const stage = getTableParsingStage(this);
+        console.log(`PP ${stage} ${bct} [${lineContent(LL)}]`)
         if(stage === "delimiter" || LL.type !== "text")
             return LL;
         const section = (stage === "header" ? this.B.head : this.B.body);
@@ -224,8 +261,9 @@ export const gfm_table_traits: GFM_TableTraits = {
     allowSoftContinuations: false,
     canBeSoftContinuation: false,
     allowCommentLines: false,
-    allowRowContinuations: false,
 
+    allowRowContinuations: false,
+    allowSepLines: false,
     allowHeaderless: false,
     allowMultilineHeaders: false,
     arrowAlignmentMarker: false,
@@ -288,9 +326,9 @@ const gfmTable_ParagraphStopper: ParagraphStopper = function(LL, isFirst, isSoft
         return undefined;
 
     const tableTraits = this.MDP.MDPT.getBlockTraits(gfm_table_traits.blockType) as GFM_TableTraits;
-    const format = isDelimiterRow.call(tableTraits, LL);
+    const colFormats = processDelimiterRow(LL, tableTraits);
     const content = spreadContent(this.B.content);
-    if(!format || !content)
+    if(!colFormats || !content)
         return undefined;
 
     if(isFirst)
@@ -303,10 +341,12 @@ const gfmTable_ParagraphStopper: ParagraphStopper = function(LL, isFirst, isSoft
             break;
         const row: TableCell[] = [];
         const nHeader = splitRow(LL as LogicalLine, row);
-        if(nHeader !== format.length) // column count mismatch between header and delimiter row
+        if(nHeader !== colFormats.length) // column count mismatch between header and delimiter row
             break;
         ++nHeaderLines;
     }
+    if(colFormats[0].headerCol)
+        console.log(colFormats, nHeaderLines)
     if(nHeaderLines === 0)
         return (tableTraits.allowHeaderless ? "last" : undefined);
     return endRejectingLines(this, 1); // this line will become the table header
