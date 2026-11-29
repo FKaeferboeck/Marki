@@ -5,30 +5,31 @@ import { MarkiDocument } from '../src/markdown-types';
 import { extendGFM } from "../src/gfm/traits";
 import { markdownRendererTraits_standard } from '../src/renderer/renderer-standard';
 
-// comment lines are an extension feature, but there's no harm in running it through a few CommonMark tests as well to highlight the difference
-const test_MDPT = new MarkdownParserTraits();
-test_MDPT.makeCommentLines = true;
-
-extendGFM(test_MDPT, markdownRendererTraits_standard);
-
-const parser   = new MarkdownParser(test_MDPT);
-const renderer = new MarkdownRendererInstance(parser);
-
 const clearify = (s: string) => s.replace(/\t/g, '[\\t]');
 
-type Format = undefined | "left" | "right" | "center";
-const formats: Record<string, Format> = { r: 'right',  l: 'left',  c: 'center' };
+type Format = undefined | "left" | "right" | "center" | "header";
+const formats: Record<string, Format> = { H: 'header',  r: 'right',  l: 'left',  c: 'center' };
 function tableTest(s: string) {
     let format: Format[] = [];
-    const doRow = (row: string, eltName: string) =>
-        row.split(',').map((s, i) => `<${eltName}${format[i]?` align="${format[i]}"`:''}>${s}</${eltName}>`).join('\n');
+    const headerFlags: boolean[] = [];
+    const eltName = (i: number, elt0: string) => (headerFlags[i] ? 'th' : elt0);
+    const doRow = (row: string, elt0: string) =>
+        row.split(',').map((s, i) => `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}>${s}</${eltName(i, elt0)}>`).join('\n');
 
     return s.replace(/T{.*}/g, table => {
         const rows = table.slice(2, table.length - 1).split(';')
             .filter(row => {
                 if(!row.startsWith('A:'))
                     return true;
-                format = row.slice(2).split('').map(c => formats[c]);
+                let i = 0;
+                format = row.slice(2).split('').map(c => formats[c]).filter(f => {
+                    if(f === "header") {
+                        headerFlags[i] = true;
+                        return false;
+                    }
+                    headerFlags[i++] ||= false;
+                    return true;
+                });
                 return false;
             })        
             .map(row => (row.startsWith('H:') ? { header: true,   txt: `<tr>\n${doRow(row.slice(2), 'th')}\n</tr>` }
@@ -52,32 +53,44 @@ function tableTest(s: string) {
 }
 
 
+export function makeTestExecutor(test_MDPT: MarkdownParserTraits) {
+    const parser   = new MarkdownParser(test_MDPT);
+    const renderer = new MarkdownRendererInstance(parser);
+    return function doTest(idx: number | string, input: string, myParserResult: string | string[]) {
+        test('' + idx, async () => {
+            const doc: MarkiDocument = {
+                URL: `Marki-UnitTest-${idx}.sdsmd`,
+                title: undefined,
+                input,
+                LLs: [],
+                blocks: [],
+                localCtx: { }
+            }
 
+            await parser.processDocument(doc);
+            const my_result_custom = clearify(renderer.renderAsString(doc.blocks));
+            if(typeof myParserResult !== "string")
+                myParserResult = myParserResult.join('\n') + '\n';
+            const expected_result = tableTest(myParserResult);
 
-export function doTest(idx: number | string, input: string, myParserResult: string | string[]) {
-    test('' + idx, async () => {
-        const doc: MarkiDocument = {
-            URL: `Marki-UnitTest-${idx}.sdsmd`,
-            title: undefined,
-            input,
-            LLs: [],
-            blocks: [],
-            localCtx: { }
-        }
-
-        await parser.processDocument(doc);
-        const my_result_custom = clearify(renderer.renderAsString(doc.blocks));
-        if(typeof myParserResult !== "string")
-            myParserResult = myParserResult.join('\n') + '\n';
-        const expected_result = tableTest(myParserResult);
-
-        expect(my_result_custom).toEqual(expected_result);
-    });
+            expect(my_result_custom).toEqual(expected_result);
+        });
+    };
 }
 
 
+/**********************************************************************************************************************/
 
-describe('CFM table', () => {
+// comment lines are an extension feature, but there's no harm in running it through a few CommonMark tests as well to highlight the difference
+const MDPT_GFM = new MarkdownParserTraits();
+MDPT_GFM.makeCommentLines = true;
+
+extendGFM(MDPT_GFM, markdownRendererTraits_standard);
+
+const doTest = makeTestExecutor(MDPT_GFM);
+
+
+describe('GFM table', () => {
     // Just a simple table
     doTest( 1, '|H1a|H1b\n|-|-|\n|B1a|B1b|\n|B2a|B2b|',
                'T{H:H1a,H1b;B1a,B1b;B2a,B2b}\n');

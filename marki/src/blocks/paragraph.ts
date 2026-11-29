@@ -3,7 +3,7 @@ import { BlockContinuationType, BlockTraits } from "../traits.js";
 import { setext_end_line } from "./sectionHeader_setext.js";
 import { LogicalLine, LogicalLine_with_cmt } from "../linify.js";
 import { MarkdownParserTraits } from "../markdown-parser.js";
-import { BlockIndividualData } from "src/markdown-types.js";
+import { BlockIndividualData } from "../markdown-types.js";
 
 
 export interface Paragraph { };
