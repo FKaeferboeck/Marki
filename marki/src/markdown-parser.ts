@@ -192,14 +192,14 @@ export class MarkdownParserTraits {
 			this.afterInlineSteps.push(val);
 	}
 
-	addExtensionBlocks(traits: AnyBlockTraits, position: "first" | "last" | "silent"): void; // "silent" means the block doesn't go into the main block try order; it's probably meant for use in some custom try order
+	addExtensionBlocks(traits: AnyBlockTraits, position: "first" | "last" | "silent" | "replace"): void; // "silent" means the block doesn't go into the main block try order; it's probably meant for use in some custom try order
 	addExtensionBlocks(traits: AnyBlockTraits, position: "before" | "after", before_after: BlockType): void;
-	addExtensionBlocks(traits: AnyBlockTraits, position: "first" | "before" | "after" | "last" | "silent", before_after?: BlockType): void {
+	addExtensionBlocks(traits: AnyBlockTraits, position: "first" | "before" | "after" | "last" | "silent" | "replace", before_after?: BlockType): void {
 		const type = traits.blockType;
-		if((position === "first" || position === "last" || position === "silent") != !before_after)
+		if((position === "first" || position === "last" || position === "silent" || position === "replace") != !before_after)
 			throw new Error('Wrong input for addExtensionBlocks');
 
-		if(traits.processingStep)
+		if(position !== "replace" && traits.processingStep)
 			this.addProcessingStep(traits.processingStepMode || "parallel", type);
 		if(traits.isSingleton)
 			this.singletons[type] = traits.isSingleton;
