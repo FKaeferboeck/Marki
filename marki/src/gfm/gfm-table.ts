@@ -1,5 +1,5 @@
 import { BlockTraits_, BlockTraits, castExtensionBlock } from "../traits.js";
-import { isSpaceLine, lineContent, LogicalLine, LogicalLine_text, LogicalLine_with_cmt, Slice, sliceLine, sliceLine_fromTo, standardBlockStart } from "../linify.js";
+import { isSpaceLine, LogicalLine, LogicalLine_text, LogicalLine_with_cmt, Slice, sliceLine, sliceLine_fromTo, standardBlockStart } from "../linify.js";
 import { AnyBlock, Block_Extension, ExtensionBlockType, InlineContent } from "../markdown-types.js";
 import { MarkdownParserTraits } from "../markdown-parser.js";
 import { Inserter, MarkdownRendererInstance, MarkdownRendererTraits } from "../renderer/renderer.js";
@@ -129,13 +129,14 @@ function appendLL(LL: Slice<LogicalLine>, LL1: Slice<LogicalLine>) {
     LL0.next = LL1;
 }
 
-function splitRow(LL: LogicalLine, traits: GFM_TableTraits, row_out: TableCell[]) {
+function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[] | false, row_out: TableCell[]) {
     if (!standardBlockStart(LL))
         return false;
     const rex = /\s*(\\*\|)\s*/g,  s = LL.content,  nPfx = LL.prefix.length;
     let rexres: RegExpMatchArray | null = null;
     let startPos = 0,  nCells = 0;
 
+    const cells: Slice<LogicalLine>[] = [];
     const appendCell = (LL: Slice<LogicalLine>) => {
         const cell0 = row_out[nCells];
         if(!cell0)
@@ -158,7 +159,8 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, row_out: TableCell[]
         firstFind = false;
         if(skipLeading)
             continue;
-        appendCell(LL1);
+        cells.push(LL1);
+        //appendCell(LL1);
     }
     let toBeContd = false;
     if(startPos < s.length) { // there's something remaining after the last delimiter
@@ -172,9 +174,30 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, row_out: TableCell[]
                 toBeContd = false;
                 LL1 = sliceLine(LL, nPfx + (--startPos));
             }
-            appendCell(LL1);
+            cells.push(LL1);
+            //appendCell(LL1);
         }
     }
+
+    if(prev_row && traits.allowSepLines) {
+        const sepTypes: boolean[] = [];
+        if(!cells.some(LL => {
+            if(isSpaceLine(LL))
+                sepTypes.push(false);
+            else if (/^\s*-+\s*$/.test(LL.content))
+                sepTypes.push(true);
+            else
+                return true;
+            return false;
+        })) {
+            // it's a separator line
+            prev_row[0].borderBottom
+            console.log('Sep!', sepTypes)
+        }
+    }
+
+    cells.forEach(appendCell);
+
     return { nCells,  toBeContd };
 }
 
@@ -184,9 +207,9 @@ interface GFM_TableParserExtra {
     row_toBeContd:     null | MarkdownTabularRow;
 }
 
-type GFM_TableParser = BlockParser<`ext_${string}_${string}`, BlockTraits_<`ext_${string}_${string}`, MarkdownTabular, {}>> & GFM_TableParserExtra;
+type GFM_TableParser = BlockParser<ExtensionBlockType, BlockTraits_<ExtensionBlockType, MarkdownTabular, {}>> & GFM_TableParserExtra;
 
-const cast_GFM_TableParser = (P: BlockParser<`ext_${string}_${string}`, BlockTraits_<`ext_${string}_${string}`, MarkdownTabular, {}>>) => {
+const cast_GFM_TableParser = (P: BlockParser<ExtensionBlockType, BlockTraits_<ExtensionBlockType, MarkdownTabular, {}>>) => {
     const P1 = P as GFM_TableParser;
     P1.tableParsingStage ||= "header";
     P1.row_toBeContd ||= null;
@@ -207,13 +230,24 @@ function inlineProcessTabularSection(ctx: ParsingContext, IPP: InlineParserProvi
 export const gfm_table_traits: GFM_TableTraits = {
     blockType: "ext_gfm_table",
 
-    startsHere(LL) {
+    startsHere(LL, B) {
         if(LL.type != "text")
             return -1;
-        this.B.head.LLs.push({ ... LL });
-        cast_GFM_TableParser(this).tableParsingStage = "header";
+        B.head.LLs.push({ ... LL });
+        const P = cast_GFM_TableParser(this);
+        P.tableParsingStage = "header";
+
+        if(this.traits.allowHeaderless) {
+            const format = processDelimiterRow(LL, this.traits);
+            if(format) {
+                B.format   = format;
+                B.nColumns = format.length;
+                P.tableParsingStage = "delimiter";
+            }
+        }
         return LL.indent; // because this will only be called when all other possibilities have been excluded
     },
+
     continuesHere(LL) {
         if(LL.type !== "text")
             return "end";
@@ -229,7 +263,7 @@ export const gfm_table_traits: GFM_TableTraits = {
 
         const format = processDelimiterRow(LL, this.traits);
         if(!format || format.length !== this.B.nColumns)
-            /* This is an impossible case since we only try to parse a GFM table if those lines were rejectes as paragraph content,
+            /* This is an impossible case since we only try to parse a GFM table if those lines were rejected as paragraph content,
              * which operation already checked the column counts.
              */
             return "reject";
@@ -246,7 +280,9 @@ export const gfm_table_traits: GFM_TableTraits = {
         const section = (P.tableParsingStage === "header" ? this.B.head : this.B.body);
 
         const cells: TableCell[] = P.row_toBeContd?.cells || [];
-        const SR = splitRow(LL, this.traits, cells);
+        const SR = splitRow(LL, this.traits,
+                            P.tableParsingStage === "body" && section.rows.length === 0,
+                            cells);
         if(!SR)
             throw new Error('WTF?');
 
@@ -352,12 +388,15 @@ const gfmTable_ParagraphStopper: ParagraphStopper = function(LL, isFirst, isSoft
 
     const tableTraits = this.MDP.MDPT.getBlockTraits(gfm_table_traits.blockType) as GFM_TableTraits;
     const colFormats = processDelimiterRow(LL, tableTraits);
-    const content = spreadContent(this.B.content);
-    if(!colFormats || !content)
+    if(!colFormats) // not a delimiter row
         return undefined;
 
     if(isFirst)
         return (tableTraits.allowHeaderless ? "reject" : undefined);
+
+    const content = spreadContent(this.B.content);
+    if(!content)
+        return undefined;
 
     let nHeaderLines = 0;
     for(let i = 0;  tableTraits.allowMultilineHeaders || i < 1;  ++i) {
@@ -365,14 +404,16 @@ const gfmTable_ParagraphStopper: ParagraphStopper = function(LL, isFirst, isSoft
         if(!LL)
             break;
         const row: TableCell[] = [];
-        const nHeader = splitRow(LL as LogicalLine, tableTraits, row);
+        const nHeader = splitRow(LL as LogicalLine, tableTraits, false, row);
         if(!nHeader || nHeader.nCells !== colFormats.length) // column count mismatch between header and delimiter row
             break;
         ++nHeaderLines;
     }
 
-    if(nHeaderLines === 0)
-        return (tableTraits.allowHeaderless ? "last" : undefined);
+    if(nHeaderLines === 0) {
+        console.log('Headerless', tableTraits.allowHeaderless, colFormats)
+        return (tableTraits.allowHeaderless ? "end" : undefined);
+    }
     return endRejectingLines(this, 1); // this line will become the table header
 }
 
