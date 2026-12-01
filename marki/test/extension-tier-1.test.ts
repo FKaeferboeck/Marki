@@ -67,9 +67,17 @@ const doTest = makeTestExecutor(tier1_MDPT);
 
 
 describe('Tabular', () => {
-    //doTest(1, '|Head 1|Head 2| | |\n|H-|><|-><-|-|\n|C1  |  C2|\n\nafterwards',
-    //          'T{A:H0cc0;H:Head 1,Head 2,,;C1,C2,,}\n<p>afterwards</p>\n');
+    // === arrow alignment syntax
+    /* Tier 1 extended tables are (with a few small exceptions) a superset of GFM tables.
+     * In addition to GFM's syntac :---, ---:, :--: for column alignment we also allow an alternative scheme using
+     * "<", ">", "><" anywhere in a delimiter row cell.
+     * "<>" for justified cell content is a planned feature.
+     * Additionally a column specifier can be prefixed with "H" to make its cells <th> instead <td> for a table that has its header at the left side (for example).
+     */
+    doTest(1, '|Head 1|Head 2| | |\n|H->|><|-><-|-|\n|C1  |  C2|\n\nafterwards',
+              'T{A:Hrcc0;H:Head 1,Head 2,,;C1,C2,,}\n<p>afterwards</p>\n');
 
+    // === multiple and missing header rows ===
     /* With this extension a table can have multiple header rows. Following the GFM rule they must all have
      * matching column counts, unlike table body rows.
      */
@@ -115,6 +123,10 @@ describe('Tabular', () => {
     doTest(9, '|Head 1|Head 2| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n| | | |\n|B2a|B2b|B2c|\n  --| |===',
               'T{A:H0cc0;H:Head 1,Head 2,;B1a,B1b,B1c;,,;v-B2a,B2b,v=B2c}\n');
 
+    // === vertical separators ===
+    /* Vertical lines can be specified by writing "||" (single line) or "|||" (double line) instead of "|" in the delimiter row. */
+    doTest(10, '|H1a|H1b|H1c|\n||--|||--|--||\n|B1a|B1b|B1c|\n|---|',
+               'T{B:1201;H:H1a,H1b,H1c;v-B1a,v-B1b,v-B1c}\n');
 
     // comment lines can come inbetween table rows (in fact this was the biggest reason for developing the comment line feature in the first place)
     /*doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',

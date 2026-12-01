@@ -21,9 +21,9 @@ export interface MarkdownTabularCellStyle {
 }
 
 export interface TabularColumnFormat {
-    halign: TabularHalign;
-    hsep?: boolean; // vertical line at the left edge of the column
-    hsep_r?: boolean; // vertical line at the right edge of the column; only applies to the last column
+    halign:     TabularHalign;
+    hsep_l?:    MarkdownTabularBorderStyle; // vertical line at the left edge of the column; only applies to the first column
+    hsep?:      MarkdownTabularBorderStyle; // vertical line at the right edge of the column
     headerCol?: boolean; // if instead of (or in addition to) a header row we have a header column, and this is it
 }
 
@@ -81,8 +81,12 @@ function processDelimiterRow(LL: LogicalLine, traits: GFM_TableTraits) {
         const rexres = rex.exec(s);
         if(rexres && (rexres[1].length % 2) === 0) // even length == odd number of backslashes == escaped pipe
             continue;
+        const nSeplines = (rexres && traits.allowSepLines && s[rex.lastIndex] === '|' ? s[rex.lastIndex + 1] === '|' ? 2 : 1 : 0);
+        rex.lastIndex += nSeplines;
+        if(nSeplines)
+            H.hsep = nSeplines;
 
-        const s_col = s.slice(startPos, rexres?.index).trim();
+        let s_col = s.slice(startPos, rexres?.index).trim();
         if(s_col) {
             const rexres1 = /^(?::?-+:?|-*(><?|<>?)-*)$/.exec(s_col);
             if(!rexres1)
@@ -92,19 +96,18 @@ function processDelimiterRow(LL: LogicalLine, traits: GFM_TableTraits) {
             if(!H.halign && (H.halign = halign_finder[rexres1[1]] || null) && !traits.arrowAlignmentMarker)
                 return false; // arrow alignment marker found, but not allowed in this configuration
         }
-        if(startPos > 0 || s_col) { // the only time it's not a real column is empty space before the first "|"
+        if(startPos > 0  || s_col) { // the only time it's not a real column is empty space before the first "|"
             formats.push(H);
             H = { halign: null };
         }
+        else if(H.hsep)
+            // since there is no column left of the first boundary, we represent its border as the left border of the first actual column
+            H = { halign: null,  hsep_l: H.hsep };
 
         if(!rexres) {
             if(s_col)
                 return formats; // ending without a closing "|"
             break;
-        }
-        if(traits.allowSepLines && s[rex.lastIndex] === '|') {
-            H.hsep = true;
-            ++rex.lastIndex;
         }
         if(traits.arrowAlignmentMarker && s[rex.lastIndex] === 'H') {
             H.headerCol = true;
@@ -113,13 +116,14 @@ function processDelimiterRow(LL: LogicalLine, traits: GFM_TableTraits) {
         startPos = rex.lastIndex;
     }
     // we arrive here if we ended on a closing "|"
+
     H = formats.pop()!;
     if(!H || formats.length === 0) // impossible
         return false;
     if(H.headerCol)
         return false;
-    if(H.hsep)
-        formats[formats.length - 1].hsep_r = true;
+    /*if(H.hsep)
+        formats[formats.length - 1].hsep_r = true;*/
     return formats;
 }
 
@@ -352,10 +356,14 @@ export const gfm_table_traits: GFM_TableTraits = {
 }
 
 
-const cellClasses = (C: TableCell) => {
+const cellClasses = (C: TableCell, F: TabularColumnFormat) => {
     const styleClasses: string[] = [];
     if(C.borderBottom)
         styleClasses.push(`bb${C.borderBottom}`);
+    if(F.hsep)
+        styleClasses.push(`br${F.hsep}`);
+    if(F.hsep_l)
+        styleClasses.push(`bl${F.hsep_l}`);
     return (styleClasses.length > 0 ? ` class="${styleClasses.join(' ')}"` : '');
 }
 
@@ -368,8 +376,8 @@ function gfm_table_render(this: MarkdownRendererInstance, B: Block_Extension, I:
         for(const R of B.head.rows) {
             I.add('<tr>');
             R.cells.forEach((C, i) => {
-                const halign = B.format[i].halign;
-                quickRow(this, I, halign ? `<th align="${halign}"${cellClasses(C)}>` : `<th${cellClasses(C)}>`,
+                const F = B.format[i];
+                quickRow(this, I, F.halign ? `<th align="${F.halign}"${cellClasses(C, F)}>` : `<th${cellClasses(C, F)}>`,
                         C as TableCell & AnyBlock, undefined, `</th>`);
             });
             I.add('</tr>');
@@ -382,14 +390,13 @@ function gfm_table_render(this: MarkdownRendererInstance, B: Block_Extension, I:
         for(const R of B.body.rows) {
             I.add('<tr>');
             R.cells.forEach((C, i) => {
-                const format = B.format[i];
-                const halign = format.halign;
-                const elem   = (format.headerCol ? 'th' : 'td');
+                const F = B.format[i];
+                const elem   = (F.headerCol ? 'th' : 'td');
                 const styleClasses: string[] = [];
                 if(C.borderBottom)
                     styleClasses.push(`bb${C.borderBottom}`);
 
-                quickRow(this, I, halign ? `<${elem} align="${halign}"${cellClasses(C)}>` : `<${elem}${cellClasses(C)}>`,
+                quickRow(this, I, F.halign ? `<${elem} align="${F.halign}"${cellClasses(C, F)}>` : `<${elem}${cellClasses(C, F)}>`,
                          C as TableCell & AnyBlock, undefined, `</${elem}>`);
             });
             I.add('</tr>');

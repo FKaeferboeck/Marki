@@ -10,34 +10,43 @@ const clearify = (s: string) => s.replace(/\t/g, '[\\t]');
 type Format = undefined | "left" | "right" | "center" | "header" | "bb1" | "bb2";
 const formats: Record<string, Format> = { H: 'header',  r: 'right',  l: 'left',  c: 'center',  '-': "bb1",  '=': "bb2" };
 function tableTest(s: string) {
-    let format: Format[] = [];
-    const headerFlags: boolean[] = [],  bbTypes: ("bb1" | "bb2" | undefined)[] = [];
+    let format: Format[] = [],  vsep: number[] = [];
+    const headerFlags: boolean[] = [];
     const eltName = (i: number, elt0: string) => (headerFlags[i] ? 'th' : elt0);
     const doRow = (row: string, elt0: string) => row.split(',').map((s, i) => {
         const bb = s[0] === 'v' && formats[s[1]];
-        let styleClass = '';
+        let styleClass: string[] = [];
         if(bb === "bb1" || bb === "bb2") {
             s = s.slice(2);
-            styleClass = ` class="${bb}"`
-        }        
-        return `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}${styleClass}>${s}</${eltName(i, elt0)}>`;
+            styleClass.push(bb);
+        }
+        if(vsep[i + 1])
+            styleClass.push(`br${vsep[i + 1]}`);
+        if(i === 0 && vsep[0])
+            styleClass.push(`bl${vsep[0]}`);
+        return `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}${styleClass.length ? ` class="${styleClass.join(' ')}"` : ''}>${s}</${eltName(i, elt0)}>`;
     }).join('\n');
 
     return s.replace(/T{.*?}/gs, table => {
         const rows = table.slice(2, table.length - 1).split(';')
             .filter(row => {
-                if(!row.startsWith('A:'))
-                    return true;
                 let i = 0;
-                format = row.slice(2).split('').map(c => formats[c]).filter(f => {
-                    if(f === "header") {
-                        headerFlags[i] = true;
-                        return false;
-                    }
-                    headerFlags[i++] ||= false;
-                    return true;
-                });
-                return false;
+                if(row.startsWith('A:')) {
+                    format = row.slice(2).split('').map(c => formats[c]).filter(f => {
+                        if(f === "header") {
+                            headerFlags[i] = true;
+                            return false;
+                        }
+                        headerFlags[i++] ||= false;
+                        return true;
+                    });
+                    return false;
+                }
+                if(row.startsWith('B:')) {
+                    vsep = row.slice(2).split('').map(c => +c);
+                    return false;
+                }
+                return true;
             })        
             .map(row => (row.startsWith('H:') ? { header: true,   txt: `<tr>\n${doRow(row.slice(2), 'th')}\n</tr>` }
                                               : { header: false,  txt: `<tr>\n${doRow(row, 'td')}\n</tr>` }));
