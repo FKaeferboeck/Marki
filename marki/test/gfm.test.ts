@@ -7,16 +7,23 @@ import { markdownRendererTraits_standard } from '../src/renderer/renderer-standa
 
 const clearify = (s: string) => s.replace(/\t/g, '[\\t]');
 
-type Format = undefined | "left" | "right" | "center" | "header";
-const formats: Record<string, Format> = { H: 'header',  r: 'right',  l: 'left',  c: 'center' };
+type Format = undefined | "left" | "right" | "center" | "header" | "bb1" | "bb2";
+const formats: Record<string, Format> = { H: 'header',  r: 'right',  l: 'left',  c: 'center',  '-': "bb1",  '=': "bb2" };
 function tableTest(s: string) {
     let format: Format[] = [];
-    const headerFlags: boolean[] = [];
+    const headerFlags: boolean[] = [],  bbTypes: ("bb1" | "bb2" | undefined)[] = [];
     const eltName = (i: number, elt0: string) => (headerFlags[i] ? 'th' : elt0);
-    const doRow = (row: string, elt0: string) =>
-        row.split(',').map((s, i) => `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}>${s}</${eltName(i, elt0)}>`).join('\n');
+    const doRow = (row: string, elt0: string) => row.split(',').map((s, i) => {
+        const bb = s[0] === 'v' && formats[s[1]];
+        let styleClass = '';
+        if(bb === "bb1" || bb === "bb2") {
+            s = s.slice(2);
+            styleClass = ` class="${bb}"`
+        }        
+        return `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}${styleClass}>${s}</${eltName(i, elt0)}>`;
+    }).join('\n');
 
-    return s.replace(/T{.*}/g, table => {
+    return s.replace(/T{.*?}/gs, table => {
         const rows = table.slice(2, table.length - 1).split(';')
             .filter(row => {
                 if(!row.startsWith('A:'))

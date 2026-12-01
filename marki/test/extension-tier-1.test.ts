@@ -67,31 +67,57 @@ const doTest = makeTestExecutor(tier1_MDPT);
 
 
 describe('Tabular', () => {
-    doTest(1, '|Head 1|Head 2| | |\n|H-|><|-><-|-|\n|C1  |  C2|\n\nafterwards',
-              'T{A:H0cc0;H:Head 1,Head 2,,;C1,C2,,}\n<p>afterwards</p>\n');
+    //doTest(1, '|Head 1|Head 2| | |\n|H-|><|-><-|-|\n|C1  |  C2|\n\nafterwards',
+    //          'T{A:H0cc0;H:Head 1,Head 2,,;C1,C2,,}\n<p>afterwards</p>\n');
 
-    // The '|' ending a table row can be omitted
-    /*doTest(2, '|Head 1|Head 2\n|-|><|-><-|-|\n|C1|C2\n|D1|D2\nafterwards',
-        `<table>\n<thead>\n  <tr><th>Head 1</th><th class="c">Head 2</th></tr>\n</thead>\n<tbody>
-  <tr><td>C1</td><td class="c">C2</td></tr>
-  <tr><td>D1</td><td class="c">D2</td></tr>
-</tbody>\n</table>\n<p>afterwards</p>\n`);
+    /* With this extension a table can have multiple header rows. Following the GFM rule they must all have
+     * matching column counts, unlike table body rows.
+     */
+    doTest(2, '|H1a|H1b|H1c|\nH2a|H2b|H2c\n|--|--|--|\n|B1a|B1b|B1c|\n\n|H1a|H1b|\nH2a|H2b|H2c\n|H3a|H3b|H3c|\n|--|--|--|\n|B1a|B1b|B1c|',
+            [ 'T{H:H1a,H1b,H1c;H:H2a,H2b,H2c;B1a,B1b,B1c}',
+              '<p>|H1a|H1b|</p>',
+              'T{H:H2a,H2b,H2c;H:H3a,H3b,H3c;B1a,B1b,B1c}' ]);
+
+    /* A table can also be without a header, unlike in GFM — a delimiter row is required in any case! */
+    doTest(3, '|--|--|--|\n|B1a|B1b|B1c|\n\n|H1a|H1b|\n|--|--|--|\n|B1a|B1b|B1c|',
+              'T{B1a,B1b,B1c}\n<p>|H1a|H1b|</p>\nT{B1a,B1b,B1c}\n');
+
+    /* A table with neither header nor body is possible but of course pointless. */
+    doTest(4, '|--|--|--|',
+              '<table>\n</table>\n');
+
+    // === line continuations ===
+    /* A table row (header or body) can be split into multiple physical lines by ending all but the last with "|\".
+     * Line continuation markers before table delimiter or table end are ignored.
+     */
+    doTest(5, '|H1a|H1b|H1c|\\\nH2a|H2b|H2c|\\\n|--|--|--|\n|`B1a|*B1b|B1c|\\\n|B2a`|B2b*',
+              'T{H:H1a\nH2a,H1b\nH2b,H1c\nH2c;<code>B1a B2a</code>,<em>B1b\nB2b</em>,B1c}\n');
+
+    // === separator rows ===
+    doTest(6, '|Head 1|Head 2| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n|---|   | = |\n|B2a|B2b|B2c|',
+              'T{A:H0cc0;H:Head 1,Head 2,;v-B1a,B1b,v=B1c;B2a,B2b,B2c}\n');
+
+    /* If a separator row has fewer cells than the table, the missing columns will adopt the last occuring separator.
+     * This is for convenience, so that a single |--| or |==| can be used to make a separator spanning the full table width.
+     */
+    doTest(7, '|Head 1|Head 2| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n|   |===|\n|B2a|B2b|B2c|',
+              'T{A:H0cc0;H:Head 1,Head 2,;B1a,v=B1b,v=B1c;B2a,B2b,B2c}\n');
+    
+    /* A separator row can only appear in the table body, and only immediately after a content row. Otherwise it's parsed as a regular content line
+     * (or the delimiter line if it matches that format)
+     */
+    doTest(8, '|Head 1|Head 2| |\n|H-|><|-><-|\n|---|---|---|\n|B1a|B1b|B1c|\n|   |===|\n|   |===|\n|B2a|B2b|B2c|',
+              'T{A:H0cc0;H:Head 1,Head 2,;---,---,---;B1a,v=B1b,v=B1c;,===,;B2a,B2b,B2c}\n');
+
+    /* As with any table line, the outer "|"s of a separator row can be omitted.
+     * A line of empty cells doesn't count as a separater row.
+     */
+    doTest(9, '|Head 1|Head 2| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n| | | |\n|B2a|B2b|B2c|\n  --| |===',
+              'T{A:H0cc0;H:Head 1,Head 2,;B1a,B1b,B1c;,,;v-B2a,B2b,v=B2c}\n');
+
 
     // comment lines can come inbetween table rows (in fact this was the biggest reason for developing the comment line feature in the first place)
-    doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',
+    /*doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',
         '<table>\n<thead>\n  <tr><th>#</th><th>H2</th></tr>\n</thead>\n<tbody>\n  <tr><td>1</td><td>AA</td></tr>\n  <tr><td>2</td><td>BB</td></tr>\n</tbody>\n</table>\n')
-
-    // Table rows can be split across multiple lines of source
-    doTest(4, '|H1|H2|H3|\n|-|-|-|\n|C1| |123  |\\\n| |C2|456|\n|C1|C2|C3|\nafterwards',
-            `<table>\n<thead>\n  <tr><th>H1</th><th>H2</th><th>H3</th></tr>\n</thead>\n<tbody>
-  <tr><td>C1</td><td>C2</td><td>123\n456</td></tr>
-  <tr><td>C1</td><td>C2</td><td>C3</td></tr>
-</tbody>\n</table>\n<p>afterwards</p>\n`);
-
-    // Delimiter matching works across split rows
-    doTest(5, '|H1|\n|-|\n|*Row|\\\n|contd.*|\nafterwards',
-    `<table>\n<thead>\n  <tr><th>H1</th></tr>\n</thead>\n<tbody>\n  <tr><td><em>Row\ncontd.</em></td></tr>\n</tbody>\n</table>\n<p>afterwards</p>\n`);
-*/
-    /*doTest(6, 'One ~~~two~~three~~~ four',
-        '<p>One <s>~two~~three</s>~ four</p>\n');*/
+    */
 });

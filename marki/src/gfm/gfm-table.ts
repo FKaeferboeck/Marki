@@ -14,6 +14,12 @@ import { codeSpan_traits } from "../inline/code-span.js";
 export type TabularHalign = null | "left" | "right" | "center" | "justify";
 const halign_finder: Record<string, TabularHalign> = { '<': "left",  '>': "right",  '><': "center",  '<>': "justify" };
 
+export type MarkdownTabularBorderStyle = 0 | 1 | 2; // none/single/double
+
+export interface MarkdownTabularCellStyle {
+    borderBottom?: MarkdownTabularBorderStyle;
+}
+
 export interface TabularColumnFormat {
     halign: TabularHalign;
     hsep?: boolean; // vertical line at the left edge of the column
@@ -29,15 +35,11 @@ export interface TableCell extends MarkdownTabularCellStyle // bottom border
 
 export interface MarkdownTabularRow {
     LL: LogicalLine_text;
-    
     cells: TableCell[];
-    borderBottom?: MarkdownTabularBorderStyle[];
 }
 
-export type MarkdownTabularBorderStyle = 0 | 1 | 2; // none/single/double
-export interface MarkdownTabularCellStyle {
-    borderBottom?: MarkdownTabularBorderStyle[];
-}
+
+
 
 export interface MarkdownTabularSection {
     LLs:  (LogicalLine_text & MarkdownTabularCellStyle)[];
@@ -134,21 +136,9 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[
         return false;
     const rex = /\s*(\\*\|)\s*/g,  s = LL.content,  nPfx = LL.prefix.length;
     let rexres: RegExpMatchArray | null = null;
-    let startPos = 0,  nCells = 0;
-
+    let startPos = 0,  firstFind = true;
     const cells: Slice<LogicalLine>[] = [];
-    const appendCell = (LL: Slice<LogicalLine>) => {
-        const cell0 = row_out[nCells];
-        if(!cell0)
-            row_out.push({ LL,  inlineContent: [] });
-        else {
-            appendLL(cell0.LL, LL); // TODO!! Harmonize borders etc.
-        }
-        // TODO!! Do something with separator rexres[0]
-        ++nCells;
-    };
 
-    let firstFind = true;
     while(rexres = rex.exec(s)) {
         const nMatch = rexres[1].length;
         if((nMatch % 2) === 0) // even length == odd number of backslashes == escaped pipe
@@ -157,11 +147,10 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[
         startPos = rex.lastIndex;
         const skipLeading = (firstFind && isSpaceLine(LL1)); // to the left of an initial | there is no cell, but maybe space
         firstFind = false;
-        if(skipLeading)
-            continue;
-        cells.push(LL1);
-        //appendCell(LL1);
+        if(!skipLeading)
+            cells.push(LL1);
     }
+
     let toBeContd = false;
     if(startPos < s.length) { // there's something remaining after the last delimiter
         if(traits.allowRowContinuations && s[startPos] === '\\') {
@@ -175,30 +164,43 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[
                 LL1 = sliceLine(LL, nPfx + (--startPos));
             }
             cells.push(LL1);
-            //appendCell(LL1);
         }
     }
 
-    if(prev_row && traits.allowSepLines) {
-        const sepTypes: boolean[] = [];
+    if(prev_row && traits.allowSepLines &&
+       prev_row[0].borderBottom === undefined) // this excludes multiple separator rows for one content row
+    {
+        const sepTypes: MarkdownTabularBorderStyle[] = [];
+        let sepFound = false;
         if(!cells.some(LL => {
             if(isSpaceLine(LL))
-                sepTypes.push(false);
-            else if (/^\s*-+\s*$/.test(LL.content))
-                sepTypes.push(true);
-            else
+                sepTypes.push(0);
+            else if (/^\s*(?:-+|=+)\s*$/.test(LL.content)) {
+                sepTypes.push(LL.content.trimStart()[0] === '=' ? 2 : 1);
+                sepFound = true;
+            } else
                 return true;
             return false;
-        })) {
+        }) && sepFound) // a row of only empty cells is not a separator row
+        {
             // it's a separator line
-            prev_row[0].borderBottom
-            console.log('Sep!', sepTypes)
+            const iMax = sepTypes.length - 1;
+            // for columns beyond the range of the separator row, the last given separator type is used:
+            prev_row.forEach((C, i) => C.borderBottom = (sepTypes[Math.min(i, iMax)] || 0));
+            return "sep";
         }
     }
 
-    cells.forEach(appendCell);
-
-    return { nCells,  toBeContd };
+    cells.forEach((LL, i) => {
+        const cell0 = row_out[i];
+        if(!cell0)
+            row_out.push({ LL,  inlineContent: [] });
+        else {
+            appendLL(cell0.LL, LL); // TODO!! Harmonize borders etc.
+        }
+        // TODO!! Do something with separator rexres[0]
+    });
+    return { nCells: cells.length,  toBeContd };
 }
 
 
@@ -261,30 +263,43 @@ export const gfm_table_traits: GFM_TableTraits = {
             return "soft";
         }
 
+        // delimiter or header row
         const format = processDelimiterRow(LL, this.traits);
-        if(!format || format.length !== this.B.nColumns)
-            /* This is an impossible case since we only try to parse a GFM table if those lines were rejected as paragraph content,
-             * which operation already checked the column counts.
-             */
+        if(format) { // delimiter row
+            if(format.length !== this.B.nColumns)
+                /* This is an impossible case since we only try to parse a GFM table if those lines were rejected as paragraph content,
+                 * which operation already checked the column counts.
+                 */
+                return "reject";
+            cast_GFM_TableParser(this).tableParsingStage = "delimiter";
+            this.B.format = format;
+        } else if(!this.traits.allowMultilineHeaders)
             return "reject";
-
-        cast_GFM_TableParser(this).tableParsingStage = "delimiter";
-        this.B.format = format;
+        else {
+            /* Here we could check if the number of columns matches between header rows */
+        }
         return LL.indent;
     },
 
     postprocessContentLine(LL) {
         const P = cast_GFM_TableParser(this);
-        if(P.tableParsingStage === "delimiter" || LL.type !== "text")
+        if(P.tableParsingStage === "delimiter" || LL.type !== "text") {
+            P.row_toBeContd = null;
             return LL;
-        const section = (P.tableParsingStage === "header" ? this.B.head : this.B.body);
+        }
+        const Rs = (P.tableParsingStage === "header" ? this.B.head : this.B.body).rows;
 
         const cells: TableCell[] = P.row_toBeContd?.cells || [];
         const SR = splitRow(LL, this.traits,
-                            P.tableParsingStage === "body" && section.rows.length === 0,
+                            P.tableParsingStage === "body" && Rs.length > 0 && Rs[Rs.length - 1].cells,
                             cells);
         if(!SR)
             throw new Error('WTF?');
+
+        if(SR === "sep") {
+            P.row_toBeContd = null;
+            return LL;
+        }
 
         if(P.tableParsingStage === "header") {
             if(this.B.nColumns === 0)
@@ -299,9 +314,10 @@ export const gfm_table_traits: GFM_TableTraits = {
         while(cells.length < this.B.nColumns)
             cells.push({ LL: sliceLine(LL, LL.prefix.length + LL.content.length) /* empty slice */,  inlineContent: [] });
 
-        const n = section.rows.push({ LL,  cells });
+        if(!P.row_toBeContd)
+            Rs.push({ LL,  cells });
 
-        P.row_toBeContd = (SR.toBeContd ? section.rows[n - 1] : null);
+        P.row_toBeContd = (SR.toBeContd ? Rs[Rs.length - 1] : null);
         return LL;
     },
 
@@ -336,21 +352,30 @@ export const gfm_table_traits: GFM_TableTraits = {
 }
 
 
+const cellClasses = (C: TableCell) => {
+    const styleClasses: string[] = [];
+    if(C.borderBottom)
+        styleClasses.push(`bb${C.borderBottom}`);
+    return (styleClasses.length > 0 ? ` class="${styleClasses.join(' ')}"` : '');
+}
+
 function gfm_table_render(this: MarkdownRendererInstance, B: Block_Extension, I: Inserter) {
     if(!castExtensionBlock(B, gfm_table_traits))
         return;
-    I.add('<table>').add('<thead>');
-    for(const R of B.head.rows) {
-        B.format[0].halign
-        I.add('<tr>');
-        R.cells.forEach((C, i) => {
-            const halign = B.format[i].halign;
-            quickRow(this, I, halign ? `<th align="${halign}">` : `<th>`,
-                     C as TableCell & AnyBlock, undefined, `</th>`);
-        });
-        I.add('</tr>');
+    I.add('<table>');
+    if(B.head.rows.length > 0) {
+        I.add('<thead>');
+        for(const R of B.head.rows) {
+            I.add('<tr>');
+            R.cells.forEach((C, i) => {
+                const halign = B.format[i].halign;
+                quickRow(this, I, halign ? `<th align="${halign}"${cellClasses(C)}>` : `<th${cellClasses(C)}>`,
+                        C as TableCell & AnyBlock, undefined, `</th>`);
+            });
+            I.add('</tr>');
+        }
+        I.add('</thead>');
     }
-    I.add('</thead>');
 
     if(B.body.rows.length > 0) {
         I.add('<tbody>'); // No line break befor <tr> !!
@@ -360,7 +385,11 @@ function gfm_table_render(this: MarkdownRendererInstance, B: Block_Extension, I:
                 const format = B.format[i];
                 const halign = format.halign;
                 const elem   = (format.headerCol ? 'th' : 'td');
-                quickRow(this, I, halign ? `<${elem} align="${halign}">` : `<${elem}>`,
+                const styleClasses: string[] = [];
+                if(C.borderBottom)
+                    styleClasses.push(`bb${C.borderBottom}`);
+
+                quickRow(this, I, halign ? `<${elem} align="${halign}"${cellClasses(C)}>` : `<${elem}${cellClasses(C)}>`,
                          C as TableCell & AnyBlock, undefined, `</${elem}>`);
             });
             I.add('</tr>');
@@ -405,16 +434,15 @@ const gfmTable_ParagraphStopper: ParagraphStopper = function(LL, isFirst, isSoft
             break;
         const row: TableCell[] = [];
         const nHeader = splitRow(LL as LogicalLine, tableTraits, false, row);
-        if(!nHeader || nHeader.nCells !== colFormats.length) // column count mismatch between header and delimiter row
+        if(!nHeader || nHeader === "sep" || nHeader.nCells !== colFormats.length) // column count mismatch between header and delimiter row
             break;
         ++nHeaderLines;
     }
 
     if(nHeaderLines === 0) {
-        console.log('Headerless', tableTraits.allowHeaderless, colFormats)
         return (tableTraits.allowHeaderless ? "end" : undefined);
     }
-    return endRejectingLines(this, 1); // this line will become the table header
+    return endRejectingLines(this, nHeaderLines); // this line will become the table header
 }
 
 
