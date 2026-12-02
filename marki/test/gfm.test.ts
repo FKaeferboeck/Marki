@@ -14,16 +14,24 @@ function tableTest(s: string) {
     const headerFlags: boolean[] = [];
     const eltName = (i: number, elt0: string) => (headerFlags[i] ? 'th' : elt0);
     const doRow = (row: string, elt0: string) => row.split(',').map((s, i) => {
+        let styleClass: string[] = [],  c = '',  vsep_l = 0,  vsep_r = 0;
+        if((c = s[0]) === '0' || c === '1' || c === '2') {
+            vsep_l = +c;
+            s = s.slice(1);
+        }
+        if((c = s[s.length - 1]) === '1' || c === '2') {
+            vsep_r = +c;
+            s = s.slice(0, s.length - 1);
+        }
         const bb = s[0] === 'v' && formats[s[1]];
-        let styleClass: string[] = [];
         if(bb === "bb1" || bb === "bb2") {
             s = s.slice(2);
             styleClass.push(bb);
         }
-        if(vsep[i + 1])
-            styleClass.push(`br${vsep[i + 1]}`);
-        if(i === 0 && vsep[0])
-            styleClass.push(`bl${vsep[0]}`);
+        if(Math.max(vsep[i + 1] || 0, vsep_r))
+            styleClass.push(`br${Math.max(vsep[i + 1] || 0, vsep_r)}`);
+        if(i === 0 && Math.max(vsep[0] || 0, vsep_l))
+            styleClass.push(`bl${Math.max(vsep[0] || 0, vsep_l)}`);
         return `<${eltName(i, elt0)}${format[i]?` align="${format[i]}"`:''}${styleClass.length ? ` class="${styleClass.join(' ')}"` : ''}>${s}</${eltName(i, elt0)}>`;
     }).join('\n');
 
@@ -120,20 +128,20 @@ describe('GFM table', () => {
                'T{H:H1a,H1 <em>italic</em> b;B1a,B|1\\|b\\;B2a,B2b}\n');
     
     // Pipes must be escaped even in preformatted content because column splitting is done before inline parsing
-    doTest( 4, '`Q\\|Q`\n\n|H1a|H1b\n|-|-|\n|`B1|a`|B1b|\n|`B2\\|a`|B2b|',
-               '<p><code>Q\\|Q</code></p>\nT{H:H1a,H1b;`B1,a`;<code>B2|a</code>,B2b}\n');
+    doTest( 4, '`Q\\|Q`\n\n|H1a|H1b\n|-|-|\n|`B1a|a`|B1b|\n|`B2\\|a`|B2b|',
+               '<p><code>Q\\|Q</code></p>\nT{H:H1a,H1b;`B1a,a`;<code>B2|a</code>,B2b}\n');
     
     // GFM tables do not allow multiple header lines
-    doTest( 5, '|h1|\n|h2|\n|-|\n|b1|',
-               '<p>|h1|</p>\nT{H:h2;b1}\n');
+    doTest( 5, '|h1a|\n|h2a|\n|-|\n|b1a|',
+               '<p>|h1a|</p>\nT{H:h2a;b1a}\n');
 
     // GFM tables do not allow multi-line rows
-    doTest( 6, '|H1a|H1b\n|-|-\n|b1|\\\n|b2|',
-               'T{H:H1a,H1b;b1,\\;b2,}\n');
+    doTest( 6, '|H1a|H1b\n|-|-\n|b1a|\\\n|b2a|',
+               'T{H:H1a,H1b;b1a,\\;b2a,}\n');
 
     // A GFM table can interrupt a paragraph
-    doTest( 7, 'P\nH1\n|-|\n|B1|',
-               '<p>P</p>\nT{H:H1;B1}\n');
+    doTest( 7, 'P\nH1a\n|-|\n|B1a|',
+               '<p>P</p>\nT{H:H1a;B1a}\n');
 
     // .. but not other soft-continued block content
     doTest( 8, '* L1\nL2\nH1\n|-|\n|B1|',
@@ -144,8 +152,8 @@ describe('GFM table', () => {
                '<h2>|H1|</h2>\n<p>|B1|</p>\n');
 
     // There can be space surrounding cell content, including in the delimiter row
-    doTest(10, '| H1 |\n|  ----  |  \n| B1 |',
-               'T{H:H1;B1}\n');
+    doTest(10, '| H1a |\n|  ----  |  \n| B1a |',
+               'T{H:H1a;B1a}\n');
     
     // Differences in surrounding |s are fine though.
     doTest(11, ' |H1a|H1b|H1c|  \n--|--|--\n|B1a|B1b|B1c|',

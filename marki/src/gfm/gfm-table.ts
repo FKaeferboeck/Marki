@@ -18,6 +18,8 @@ export type MarkdownTabularBorderStyle = 0 | 1 | 2; // none/single/double
 
 export interface MarkdownTabularCellStyle {
     borderBottom?: MarkdownTabularBorderStyle;
+    hsep_l?:       MarkdownTabularBorderStyle; // vertical line at the left edge of the column; only applies to the first column
+    hsep?:         MarkdownTabularBorderStyle; // vertical line at the right edge of the column
 }
 
 export interface TabularColumnFormat {
@@ -138,21 +140,33 @@ function appendLL(LL: Slice<LogicalLine>, LL1: Slice<LogicalLine>) {
 function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[] | false, row_out: TableCell[]) {
     if (!standardBlockStart(LL))
         return false;
-    const rex = /\s*(\\*\|)\s*/g,  s = LL.content,  nPfx = LL.prefix.length;
+    const rex = /\s*(\\*\|)/g,  rex_space = /\s*/y,  s = LL.content,  nPfx = LL.prefix.length;
     let rexres: RegExpMatchArray | null = null;
     let startPos = 0,  firstFind = true;
     const cells: Slice<LogicalLine>[] = [];
+    const seps: (0|1|2)[] = [];
 
     while(rexres = rex.exec(s)) {
         const nMatch = rexres[1].length;
         if((nMatch % 2) === 0) // even length == odd number of backslashes == escaped pipe
             continue;
+
+        const nSeplines = (traits.allowSepLines && s[rex.lastIndex] === '|' ? s[rex.lastIndex + 1] === '|' ? 2 : 1 : 0);
+        rex.lastIndex += nSeplines;
+        seps.push(nSeplines);
         const LL1 = sliceLine_fromTo(LL, nPfx + startPos, rexres.index! - startPos + nMatch - 1);
-        startPos = rex.lastIndex;
-        const skipLeading = (firstFind && isSpaceLine(LL1)); // to the left of an initial | there is no cell, but maybe space
-        firstFind = false;
-        if(!skipLeading)
-            cells.push(LL1);
+
+        rex_space.lastIndex = rex.lastIndex;
+        rex_space.exec(s); // skip space
+        startPos = rex.lastIndex = rex_space.lastIndex;
+
+        if(firstFind) {
+            firstFind = false;
+            if(isSpaceLine(LL1)) // to the left of an initial | there is no cell, but maybe space
+                continue;
+            seps.unshift(0);
+        }
+        cells.push(LL1);
     }
 
     let toBeContd = false;
@@ -196,13 +210,15 @@ function splitRow(LL: LogicalLine, traits: GFM_TableTraits, prev_row: TableCell[
     }
 
     cells.forEach((LL, i) => {
-        const cell0 = row_out[i];
+        let cell0 = row_out[i];
         if(!cell0)
-            row_out.push({ LL,  inlineContent: [] });
-        else {
+            row_out.push(cell0 = { LL,  inlineContent: [] });
+        else
             appendLL(cell0.LL, LL); // TODO!! Harmonize borders etc.
-        }
-        // TODO!! Do something with separator rexres[0]
+        if((seps[i + 1] || 0) > (cell0.hsep || 0))
+            cell0.hsep = seps[i + 1];
+        if(i == 0 && (seps[0] || 0) > (cell0.hsep_l || 0))
+            cell0.hsep_l = seps[0];
     });
     return { nCells: cells.length,  toBeContd };
 }
@@ -360,10 +376,11 @@ const cellClasses = (C: TableCell, F: TabularColumnFormat) => {
     const styleClasses: string[] = [];
     if(C.borderBottom)
         styleClasses.push(`bb${C.borderBottom}`);
-    if(F.hsep)
-        styleClasses.push(`br${F.hsep}`);
-    if(F.hsep_l)
-        styleClasses.push(`bl${F.hsep_l}`);
+    let sep: number = 0;
+    if(sep = Math.max(F.hsep || 0, C.hsep || 0))
+        styleClasses.push(`br${sep}`);
+    if(sep = Math.max(F.hsep_l || 0, C.hsep_l || 0))
+        styleClasses.push(`bl${sep}`);
     return (styleClasses.length > 0 ? ` class="${styleClasses.join(' ')}"` : '');
 }
 
@@ -386,7 +403,7 @@ function gfm_table_render(this: MarkdownRendererInstance, B: Block_Extension, I:
     }
 
     if(B.body.rows.length > 0) {
-        I.add('<tbody>'); // No line break befor <tr> !!
+        I.add('<tbody>');
         for(const R of B.body.rows) {
             I.add('<tr>');
             R.cells.forEach((C, i) => {
