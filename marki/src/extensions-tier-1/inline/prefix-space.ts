@@ -1,13 +1,13 @@
-import { ExtensionInlineElementType, InlineElement } from "../../markdown-types.js";
-import { InlineEltTraits } from "../../traits.js";
+import { ExtInlEltType } from "../../markdown-types.js";
+import { ExtInlEltTraits } from "../../traits.js";
 
-export const name_linePrefixSpace = "ext_tier1_prefix_space" as ExtensionInlineElementType;
+export const name_linePrefixSpace: ExtInlEltType = "ext_tier1_prefix_space";
 
 export type LinePrefixSpace = {
     content: string;
 }
 
-export const ext_tier1_prefix_space_traits: InlineEltTraits<typeof name_linePrefixSpace, LinePrefixSpace & InlineElement<typeof name_linePrefixSpace>> = {
+export const ext_tier1_prefix_space_2traits: ExtInlEltTraits<LinePrefixSpace> = {
     startChars: [ '\n' ],
 
     parse(It, B) {

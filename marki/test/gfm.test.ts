@@ -119,9 +119,9 @@ describe('GFM table', () => {
     doTest( 1, '|H1a|H1b\n|-|-|\n|B1a|B1b|\n|B2a|B2b|',
                'T{H:H1a,H1b;B1a,B1b;B2a,B2b}\n');
     
-    // Table cells (header and body) can be empty
-    doTest( 2, '||H1b\n|-|-|\n|B1a||\n|  |B2b|',
-               'T{H:,H1b;B1a,;,B2b}\n');
+    // Table cells (header and body) can be empty. Columns in the delimiter row cannot.
+    doTest( 2, '||H1b\n|-|-|\n|B1a||\n|  |B2b|\n\n|H1a|H1b|\n|--||\n|B1a|B1b|',
+               'T{H:,H1b;B1a,;,B2b}\n<p>|H1a|H1b|\n|--||\n|B1a|B1b|</p>\n');
     
     // There is regular inline processing in table cells; | can occur through backslash escaping
     doTest( 3, '|H1a|H1 *italic* b\n|-|-|\n|B1a|B\\|1\\\\\\|b\\\\|\n|B2a|B2b|',

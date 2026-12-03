@@ -9,7 +9,6 @@ import { extendGFM } from '../src/gfm/traits';
 
 const tier1_MDPT = new MarkdownParserTraits();
 
-extendGFM(tier1_MDPT, markdownRendererTraits_standard);
 extendTier1(tier1_MDPT, markdownRendererTraits_standard);
 
 
@@ -68,14 +67,10 @@ const doTest = makeTestExecutor(tier1_MDPT);
 
 describe('Tabular', () => {
     // === arrow alignment syntax
-    /* Tier 1 extended tables are (with a few small exceptions) a superset of GFM tables.
-     * In addition to GFM's syntac :---, ---:, :--: for column alignment we also allow an alternative scheme using
-     * "<", ">", "><" anywhere in a delimiter row cell.
-     * "<>" for justified cell content is a planned feature.
-     * Additionally a column specifier can be prefixed with "H" to make its cells <th> instead <td> for a table that has its header at the left side (for example).
-     */
+    /* Feature not active in tier 1 */
     doTest(1, '|H1a|H1b| | |\n|H->|><|-><-|-|\n|C1a  |  C2b|\n\nafterwards',
-              'T{A:Hrcc0;H:H1a,H1b,,;C1a,C2b,,}\n<p>afterwards</p>\n');
+            [ '<p>|H1a|H1b| | |\n|H-&gt;|&gt;&lt;|-&gt;&lt;-|-|\n|C1a  |  C2b|</p>',
+              '<p>afterwards</p>' ]);
 
     // === multiple and missing header rows ===
     /* With this extension a table can have multiple header rows. Following the GFM rule they must all have
@@ -102,47 +97,20 @@ describe('Tabular', () => {
               'T{H:H1a\nH2a,H1b\nH2b,H1c\nH2c;<code>B1a B2a</code>,<em>B1b\nB2b</em>,B1c}\n');
 
     // === separator rows ===
-    doTest(6, '|H1a|H1b| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n|---|   | = |\n|B2a|B2b|B2c|',
-              'T{A:H0cc0;H:H1a,H1b,;v-B1a,B1b,v=B1c;B2a,B2b,B2c}\n');
-
-    /* If a separator row has fewer cells than the table, the missing columns will adopt the last occuring separator.
-     * This is for convenience, so that a single |--| or |==| can be used to make a separator spanning the full table width.
-     */
-    doTest(7, '|H1a|H1b| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n|   |===|\n|B2a|B2b|B2c|',
-              'T{A:H0cc0;H:H1a,H1b,;B1a,v=B1b,v=B1c;B2a,B2b,B2c}\n');
-    
-    /* A separator row can only appear in the table body, and only immediately after a content row. Otherwise it's parsed as a regular content line
-     * (or the delimiter line if it matches that format)
-     */
-    doTest(8, '|H1a|H1b| |\n|H-|><|-><-|\n|---|---|---|\n|B1a|B1b|B1c|\n|   |===|\n|   |===|\n|B2a|B2b|B2c|',
-              'T{A:H0cc0;H:H1a,H1b,;---,---,---;B1a,v=B1b,v=B1c;,===,;B2a,B2b,B2c}\n');
-
-    /* As with any table line, the outer "|"s of a separator row can be omitted.
-     * A line of empty cells doesn't count as a separater row.
-     */
-    doTest(9, '|H1a|H1b| |\n|H-|><|-><-|\n|B1a|B1b|B1c|\n| | | |\n|B2a|B2b|B2c|\n  --| |===',
-              'T{A:H0cc0;H:H1a,H1b,;B1a,B1b,B1c;,,;v-B2a,B2b,v=B2c}\n');
+    /* Feature not active in tier 1 */
+    doTest(6, '|H1a|H1b| |\n|--|--|---|\n|B1a|B1b|B1c|\n|---|   | = |\n|B2a|B2b|B2c|',
+              'T{H:H1a,H1b,;B1a,B1b,B1c;---,,=;B2a,B2b,B2c}\n');
 
     // === vertical separators ===
-    /* Vertical lines can be specified by writing "||" (single line) or "|||" (double line) instead of "|" in the delimiter row. */
+    /* Feature not active in tier 1 */
     doTest(10, '|H1a|H1b|H1c|\n||--|||--|--||\n|B1a|B1b|B1c|\n|---|',
-               'T{B:1201;H:H1a,H1b,H1c;v-B1a,v-B1b,v-B1c}\n');
+             [ '<p>|H1a|H1b|H1c|\n||--|||--|--||\n|B1a|B1b|B1c|</p>',
+               '<table>\n</table>' ]);
 
-    /* Individual cells can also specify separator lines, which take precedence over those from the delimiter row.
-     * NOTE! This marks an incompatibility with GFM, because now an empty cell must at least contain a space character.
-     */
+    /* Feature not active in tier 1 */
     doTest(11, '|H1a|H1b|H1c|\n||--|||--|--||\n|||B1a||B1b|B1c|\n|---|',
-               'T{B:1201;H:H1a,H1b,H1c;2v-B1a,v-B1b,v-B1c}\n');
-
-    /* A final "heavy" example to demonstrate single and double borders around specific cells. */
-    doTest(12, `|H1a|H1b|
-|----|------|
-|    |      |
-|----|      |
-||AA||      |
-|----|======|
-|    |||BB|||
-|    |======|`, 'T{H:H1a,H1b;v-,;1v-AA1,v=;02,v=BB2}\n');
+             [ '<p>|H1a|H1b|H1c|\n||--|||--|--||\n|||B1a||B1b|B1c|</p>',
+               '<table>\n</table>' ]);
 
     // comment lines can come inbetween table rows (in fact this was the biggest reason for developing the comment line feature in the first place)
     /*doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',

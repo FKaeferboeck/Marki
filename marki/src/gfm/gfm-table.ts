@@ -89,6 +89,8 @@ function processDelimiterRow(LL: LogicalLine, traits: GFM_TableTraits) {
             H.hsep = nSeplines;
 
         let s_col = s.slice(startPos, rexres?.index).trim();
+        if(startPos > 0 && rexres && !s_col) // empty column specifiers can only be before the first or after the last "|"
+            return false;
         if(s_col) {
             const rexres1 = /^(?::?-+:?|-*(><?|<>?)-*)$/.exec(s_col);
             if(!rexres1)
