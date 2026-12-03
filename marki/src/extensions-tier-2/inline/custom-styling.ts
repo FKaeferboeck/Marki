@@ -2,7 +2,7 @@ import { makeDelimiter } from "../../delimiter-processing.js";
 import { MarkdownParserTraits } from "../../markdown-parser.js";
 import { ExtensionInlineElementType, InlineElement } from "../../markdown-types.js";
 import { Inserter, MarkdownRendererTraits } from "../../renderer/renderer.js";
-import { DelimFollowerTraits, DelimiterTraits } from "../../traits.js";
+import { castExtInlElt, DelimFollowerTraits, DelimiterTraits } from "../../traits.js";
 import { BlockContentIterator } from "../../util.js";
 
 
@@ -36,7 +36,6 @@ export const ext_tier2_custom_styling_traits: DelimFollowerTraits<ExtensionInlin
     parse(B, openingDelim)
     {
         B.styleClass = openingDelim.delim.slice(2, -1);
-        //pairUpDelimiters(B.linkLabelContents);
         return true;
     },
 
@@ -52,11 +51,8 @@ export function register(MDPT: MarkdownParserTraits, MDR?: MarkdownRendererTrait
     MDPT.inlineParser_standard.traits['ext_tier2_custom_styling'] = ext_tier2_custom_styling_traits;
 
     if(MDR)
-        MDR.inlineHandlers.normal.elementHandlers["ext_tier2_custom_styling"] = function(elt, I: Inserter, data, i, closing?: boolean) {
-            const X = elt as InlineElement<"ext_tier2_custom_styling"> & CustomStyling;
-            if(closing)
-                I.add(`</span>`);
-            else
-                I.add(`<span class="style-${X.styleClass}">`);
+        MDR.inlineHandlers.normal.elementHandlers["ext_tier2_custom_styling"] = function(elt, I: Inserter, _data, _i, closing?: boolean) {
+            if(castExtInlElt(elt, ext_tier2_custom_styling_traits))
+                I.add(closing ? `</span>` : `<span class="style-${elt.styleClass}">`);
         };
 }
