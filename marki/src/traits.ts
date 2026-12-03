@@ -140,8 +140,10 @@ export interface InlineEltTraits_<T     extends InlineElementType = ExtensionInl
                                   Elt   extends InlineElement<T> = InlineElement<T>,
                                   Extra extends {} = {}>
 {
-    startChars: string[] | ((this: MarkdownParserTraits) => string[]); // characters where inline element can possibly start — doesn't have to be a sufficient condition
-                                                                       // They can be dynamically defined (callback)
+    // characters where inline element can possibly start — doesn't have to be a sufficient condition
+    // They can be dynamically defined (callback)
+    startChars: string[] | ((this: MarkdownParserTraits, traits: InlineEltTraits<T, Elt, Extra>) => string[]);
+    
     mode?: "normal" | "delimited"; // default is "normal"
 
     // The implementation can modify startPos to e.g. an earlier position if the inline item wants to backtrack

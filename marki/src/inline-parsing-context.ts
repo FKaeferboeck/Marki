@@ -49,7 +49,7 @@ export class InlineParserProvider {
             const iet = t as InlineElementType;
             const trait = traits[iet];
             if(trait && "startChars" in trait) {
-                const startChars = (typeof trait.startChars === "function" ? trait.startChars.call(this.MPT) : trait.startChars);
+                const startChars = (typeof trait.startChars === "function" ? trait.startChars.call(this.MPT, trait) : trait.startChars);
                 startChars.forEach(sc => {
                     (this.startCharMap[sc] ||= [] as InlineElementType[]).push(iet);
                 });
