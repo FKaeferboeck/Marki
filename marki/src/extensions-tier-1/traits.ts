@@ -1,4 +1,4 @@
-import { extendGFM } from "src/gfm/traits.js";
+import { extendGFM } from "../gfm/traits.js";
 import { gfm_table_traits } from "../gfm/gfm-table.js";
 import { MarkdownParserTraits } from "../markdown-parser.js";
 import { MarkdownRendererTraits } from "../renderer/renderer.js";

@@ -6,7 +6,7 @@ import { ext_tier2_title_render, markdown_doc_title_traits, markdown_doc_title_t
 import { ext_tier2_table_of_contents_render, major_section_ext_traits, markdown_table_of_contents_traits, sectionHeader_ext_render, sectionHeader_ext_traits } from "./blocks/section-numbering.js";
 import { register_SpecialSymbol } from "./inline/symbols.js";
 import { gfm_table_traits } from "../gfm/gfm-table.js";
-import { extendTier1 } from "src/extensions-tier-1/traits.js";
+import { extendTier1 } from "../extensions-tier-1/traits.js";
 
 export interface Tier2_ctx {
     tier2_command_char: string;
