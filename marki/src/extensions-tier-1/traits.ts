@@ -13,6 +13,7 @@ export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRenderer
     MDPT.addExtensionBlocks(sourceInclude_traits, "first");
     
     const tier1_table_traits = { ... gfm_table_traits };
+    tier1_table_traits.allowCommentLines     = true;
     tier1_table_traits.allowHeaderless       = true;
     tier1_table_traits.allowMultilineHeaders = true;
     tier1_table_traits.allowRowContinuations = true;

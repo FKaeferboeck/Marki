@@ -105,10 +105,7 @@ export function makeTestExecutor(test_MDPT: MarkdownParserTraits) {
 
 /**********************************************************************************************************************/
 
-// comment lines are an extension feature, but there's no harm in running it through a few CommonMark tests as well to highlight the difference
 const MDPT_GFM = new MarkdownParserTraits();
-MDPT_GFM.makeCommentLines = true;
-
 extendGFM(MDPT_GFM, markdownRendererTraits_standard);
 
 const doTest = makeTestExecutor(MDPT_GFM);
@@ -178,6 +175,10 @@ describe('GFM table', () => {
     // hard block starts end a table
     doTest(16, '|H1a|H1b|\n|-|-|\n|B1a|B1b|\n> Quote',
                'T{H:H1a,H1b;B1a,B1b}\n<blockquote>\n<p>Quote</p>\n</blockquote>\n');
+    
+    // comment blocks end a table
+    doTest(17, '|H1a|H1b\n|-|-|\n|B1a|B1b|\n<!-- a comment -->\n|B2a|B2b|',
+             [ 'T{H:H1a,H1b;B1a,B1b}', '<!-- a comment -->', '<p>|B2a|B2b|</p>' ]);
 });
 
 

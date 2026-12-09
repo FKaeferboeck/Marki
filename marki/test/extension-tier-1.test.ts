@@ -5,7 +5,7 @@ import { markdownRendererTraits_standard } from '../src/renderer/renderer-standa
 import { sourceInclude_traits } from '../src/extensions-tier-1/blocks/source-include';
 import { resolve, basename, posix } from 'path';
 import { makeTestExecutor } from './gfm.test';
-import { extendGFM } from '../src/gfm/traits';
+import { linify } from '../src/linify';
 
 const tier1_MDPT = new MarkdownParserTraits();
 
@@ -113,7 +113,8 @@ describe('Tabular', () => {
                '<table>\n</table>' ]);
 
     // comment lines can come inbetween table rows (in fact this was the biggest reason for developing the comment line feature in the first place)
-    /*doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',
-        '<table>\n<thead>\n  <tr><th>#</th><th>H2</th></tr>\n</thead>\n<tbody>\n  <tr><td>1</td><td>AA</td></tr>\n  <tr><td>2</td><td>BB</td></tr>\n</tbody>\n</table>\n')
-    */
+    doTest(12, '|#|H2a|\n|-|--|\n|L1a|AA|\n<!-- cmt\n\nline -->\n|L2a|BB|',
+               'T{H:#,H2a;L1a,AA;L2a,BB}\n');
+    doTest(13, '|#|H2a|\n|-|--|\n|L1a|`AA|\\\n<!-- cmt -->\n<!-- line -->\n|L2a|BB`|',
+               'T{H:#,H2a;L1a\nL2a,<code>AA BB</code>}\n');
 });
