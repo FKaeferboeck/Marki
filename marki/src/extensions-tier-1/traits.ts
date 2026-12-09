@@ -4,6 +4,7 @@ import { MarkdownParserTraits } from "../markdown-parser.js";
 import { MarkdownRendererTraits } from "../renderer/renderer.js";
 import { sourceInclude_render, sourceInclude_traits } from "./blocks/source-include.js";
 import { register_hardEmphasis } from "./inline/hard-emphasis.js";
+import { register_SpecialSymbol } from "./inline/symbols.js";
 
 
 export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRendererTraits) {
@@ -26,5 +27,6 @@ export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRenderer
         MDRT.blockHandler[sourceInclude_traits.blockType] = sourceInclude_render;
     }
 
-    register_hardEmphasis(MDPT, MDRT);
+    register_hardEmphasis (MDPT, MDRT);
+    register_SpecialSymbol(MDPT, MDRT);
 }

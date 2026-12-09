@@ -65,11 +65,17 @@ const doTest = makeTestExecutor(tier1_MDPT);
 //});
 
 
+describe('Symbols', () => {
+    doTest(1, '!= --> -> <--> <-> <==> <== <=> <= <> <-- <- ==> => >=',
+              '<p>&ne; &rarr; &rarr; &harr; &harr; &hArr; &lArr; &hArr; &le; &ne; &larr; &larr; &#x21D2; &#x21D2; &ge;</p>\n');
+});
+
+
 describe('Tabular', () => {
     // === arrow alignment syntax
     /* Feature not active in tier 1 */
     doTest(1, '|H1a|H1b| | |\n|H->|><|-><-|-|\n|C1a  |  C2b|\n\nafterwards',
-            [ '<p>|H1a|H1b| | |\n|H-&gt;|&gt;&lt;|-&gt;&lt;-|-|\n|C1a  |  C2b|</p>',
+            [ '<p>|H1a|H1b| | |\n|H&rarr;|&gt;&lt;|&rarr;&larr;|-|\n|C1a  |  C2b|</p>',
               '<p>afterwards</p>' ]);
 
     // === multiple and missing header rows ===
