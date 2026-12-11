@@ -168,8 +168,9 @@ export const sourceInclude_traits: ExtensionBlockTraits<SourceInclude, SourceInc
 
 
 // Only gets used when there is a severe error and the included file couldn't be read, because otherwise the included content is rendered instead.
-export function sourceInclude_render(this: MarkdownRendererInstance, B_: Block_Extension, I: Inserter) {
-    const B = B_ as Block_Extension & SourceInclude;
+export function sourceInclude_render(this: MarkdownRendererInstance, B: Block_Extension, I: Inserter) {
+    if(!castExtensionBlock(B, sourceInclude_traits))
+        return;
     let msg = B.severeError?.exc_msg?.trim() || '';
     msg = msg.replace(/^Error:\s*/, '');
     I.add(`<div>Could not include file: ${msg || 'unknown reason'}</div>`);

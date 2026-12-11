@@ -2,72 +2,22 @@ import { describe } from 'vitest'
 import { MarkdownParserTraits } from '../src/markdown-parser';
 import { extendTier1 } from "../src/extensions-tier-1/traits";
 import { markdownRendererTraits_standard } from '../src/renderer/renderer-standard';
-import { sourceInclude_traits } from '../src/extensions-tier-1/blocks/source-include';
-import { resolve, basename, posix } from 'path';
 import { makeTestExecutor } from './gfm.test';
-import { linify } from '../src/linify';
 
 const tier1_MDPT = new MarkdownParserTraits();
-
 extendTier1(tier1_MDPT, markdownRendererTraits_standard);
 
-
-// Very simplistic include path resolver for testing only
-// We don't use physical sub-directories here, they get simulated
-sourceInclude_traits.sourceIncludeResolve = (filepath, _called_from, ifctx) => {
-    filepath = posix.normalize(filepath);
-    const pathOnly = posix.dirname(filepath);
-    const fileOnly = basename(filepath);
-    let fp = `./test/data/${fileOnly}`;
-    fp = resolve(fp);
-
-    if(posix.isAbsolute(filepath)) {
-        ifctx.mode   = "absolute";
-        ifctx.prefix = pathOnly;
-    }
-    else
-        ifctx.prefix = posix.join(ifctx.prefix, pathOnly);
-    return fp;
-}
-
 const doTest = makeTestExecutor(tier1_MDPT);
-
-
-/**********************************************************************************************************************/
-
-//describe('#include', () => {
-//    /* A fairly complex (but realistic) scenario: An include which contains another include, which contains a link def that is referenced in the the main document;
-//     * It demonstrates: * Recursive includes
-//     *                  * That includes are performed before any inline processing
-//     *                  * Guarding against circular includes
-//     */
-//    doTest(1, `# Main file
-//Main text
-//
-//#include <testinclude.sdsmd>
-//Afterwards, [foodoo]`, `<h1>Main file</h1>
-//<p>Main text</p>
-//<h1>File included</h1>
-//<p>Second degree</p>
-//<div>Could not include file: Circular include of "testinclude.sdsmd": skipping it</div>
-//<p>Hi there!</p>
-//<p>Afterwards, <a href="urloo" title="This works!">foodoo</a></p>\n`);
-//
-//    doTest(2, `Hi!\n\n#include Marki-UnitTest-Tier1-2.sdsmd`, '<p>Hi!</p>\n<div>Could not include file: Circular include of "Marki-UnitTest-Tier1-2.sdsmd": skipping it</div>\n');
-//
-//    /* If a Markdown file is included by a relative path that results in a different directory, we need to make sure that hyperlinks/image URLs in that included file
-//     * point to the correct location in the rendered HTML. Therefore the relative path resulting from the include must be prepended to all URLs.
-//     * This affects link definition blocks, inline links, and images.
-//     */
-//    doTest(3, `[foo]\n\n#include dir-1/dir-2-1/testinclude3.sdsmd`,
-//              `<p><a href="dir-1/dir-2-2/dir-3-2/index.html" title="This works!">foo</a></p>\n<p><a href="dir-1/dir-2-2/dir-3-3/index.html">direct link</a>
-//<img src="dir-1/dir-2-2/dir-3-3/img.gif" alt="direct img" /></p>\n`);
-//});
 
 
 describe('Symbols', () => {
     doTest(1, '!= --> -> <--> <-> <==> <== <=> <= <> <-- <- ==> => >=',
               '<p>&ne; &rarr; &rarr; &harr; &harr; &hArr; &lArr; &hArr; &le; &ne; &larr; &larr; &#x21D2; &#x21D2; &ge;</p>\n');
+
+    doTest(2, 'This text is !!strongly emphasized!!.\n\n!!!This one!!! isn\'t.\n\n\\!!!This is.!!',
+            [ '<p>This text is <span class="hardEmphasis">strongly emphasized</span>.</p>',
+              '<p>!!!This one!!! isn\'t.</p>',
+              '<p>!<span class="hardEmphasis">This is.</span></p>' ]);
 });
 
 

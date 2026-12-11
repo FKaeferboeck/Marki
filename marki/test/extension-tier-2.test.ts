@@ -1,24 +1,127 @@
-import { describe, expect, test } from 'vitest'
-import { global_MDPT, MarkdownParser, MarkdownParserTraits } from '../src/markdown-parser';
-import { MarkdownRendererInstance } from '../src/renderer/renderer';
+import { describe } from 'vitest'
+import { MarkdownParserTraits } from '../src/markdown-parser';
 import { extendTier2 } from '../src/extensions-tier-2/traits';
 import { markdownRendererTraits_standard } from '../src/renderer/renderer-standard';
-import { MarkiDocument } from '../src/markdown-types';
-import { extendGFM } from '../src/gfm/traits';
 import { makeTestExecutor } from './gfm.test';
+import { SourceInclude, SourceIncludeTraits_extra } from '../src/extensions-tier-2/blocks/source-include';
+import { basename, posix, resolve } from 'path';
+import { ExtensionBlockTraits } from '../src/traits';
 
-const tier1_MDPT = new MarkdownParserTraits();
+const tier2_MDPT = new MarkdownParserTraits();
+extendTier2(tier2_MDPT, markdownRendererTraits_standard);
 
-extendTier2(tier1_MDPT, markdownRendererTraits_standard);
+// Very simplistic include path resolver for testing only
+// We don't use physical sub-directories here, they get simulated
+const si_traits = tier2_MDPT.getBlockTraits("ext_tier1_sourceInclude") as ExtensionBlockTraits<SourceInclude, SourceIncludeTraits_extra>;
+si_traits.sourceIncludeResolve = (filepath, _called_from, ifctx) => {
+    filepath = posix.normalize(filepath);
+    const pathOnly = posix.dirname(filepath);
+    const fileOnly = basename(filepath);
+    let fp = `./test/data/${fileOnly}`;
+    fp = resolve(fp);
 
-const doTest = makeTestExecutor(tier1_MDPT);
+    if(posix.isAbsolute(filepath)) {
+        ifctx.mode   = "absolute";
+        ifctx.prefix = pathOnly;
+    }
+    else
+        ifctx.prefix = posix.join(ifctx.prefix, pathOnly);
+    return fp;
+}
 
+const doTest = makeTestExecutor(tier2_MDPT);
+
+
+
+describe('#include', () => {
+    /* A fairly complex (but realistic) scenario: An include which contains another include, which contains a link def that is referenced in the the main document;
+     * It demonstrates: * Recursive includes
+     *                  * That includes are performed before any inline processing
+     *                  * Guarding against circular includes
+     */
+    doTest(1, `# Main file
+Main text
+
+#include <testinclude.sdsmd>
+Afterwards, [foodoo]`, `<h1 id="sec-1"><span class="sec-tag">1</span>Main file</h1>
+<p>Main text</p>
+<h1 id="sec-2"><span class="sec-tag">2</span>File included</h1>
+<p>Second degree</p>
+<div>Could not include file: Circular include of "testinclude.sdsmd": skipping it</div>
+<p>Hi there!</p>
+<p>Afterwards, <a href="urloo" title="This works!">foodoo</a></p>\n`);
+
+    doTest(2, `Hi!\n\n#include Marki-UnitTest-Tier2-2.sdsmd`,
+            [ '<p>Hi!</p>',
+              '<div>Could not include file: Circular include of "Marki-UnitTest-Tier2-2.sdsmd": skipping it</div>' ]);
+
+    /* If a Markdown file is included by a relative path that results in a different directory, we need to make sure that hyperlinks/image URLs in that included file
+     * point to the correct location in the rendered HTML. Therefore the relative path resulting from the include must be prepended to all URLs.
+     * This affects link definition blocks, inline links, and images.
+     */
+    doTest(3, `[foo]\n\n#include dir-1/dir-2-1/testinclude3.sdsmd`,
+              `<p><a href="dir-1/dir-2-2/dir-3-2/index.html" title="This works!">foo</a></p>\n<p><a href="dir-1/dir-2-2/dir-3-3/index.html">direct link</a>
+<img src="dir-1/dir-2-2/dir-3-3/img.gif" alt="direct img" /></p>\n`);
+});
 
 
 describe('Styling', () => {
     doTest(1, 'A paragraph $c1{with *style* content}, does this work?',
               '<p>A paragraph <span class="style-1">with <em>style</em> content</span>, does this work?</p>\n');
+});
 
+
+describe('Section numbering', () => {
+    doTest(1, '# First\n## Inside first\n# Second', [
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>',
+              '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
+              '<h1 id="sec-2"><span class="sec-tag">2</span>Second</h1>' ]);
+    
+    /* Sections marked with an asterisk remain unnumbered. */
+    doTest(2, '#* First\n## Inside first\n# Second\n##* Inside second', [
+              '<h1 id="sec-anon-1">First</h1>',
+              '<h2 id="sec-anon-1.1">Inside first</h2>',
+              '<h1 id="sec-1"><span class="sec-tag">1</span>Second</h1>',
+              '<h2 id="sec-1.anon-1">Inside second</h2>' ]);
+    
+    /* By default sections are numbered by 1, 2, ... but you can use a colon to give custom labels.
+     * If they need to contain spaces you can enclose them in { ... }
+     */
+    doTest(3, '#:A First\n## Inside first\n#:{Appändix B} Second\n## Inside second', [
+              '<h1 id="sec-A"><span class="sec-tag">A</span>First</h1>',
+              '<h2 id="sec-A.1"><span class="sec-tag">A.1</span>Inside first</h2>',
+              '<h1 id="sec-App%C3%A4ndix-B"><span class="sec-tag">Appändix B</span>Second</h1>',
+              '<h2 id="sec-App%C3%A4ndix-B.1"><span class="sec-tag">Appändix B.1</span>Inside second</h2>' ]);
+
+    /* HTML link anchors are added from the section labels. Thus they are subject to change if sections are added before the present one.
+     * To achieve persistent link anchors (e.g. for hyperlinks from outside the document) you can use @ to set custom link anchors without
+     * affecting the visible link label.
+     * Custom anchors don't get inherited from parent sections.
+     */
+    doTest(4, '#@A First\n## Inside first\n#@B:{Appendix B} Second', [
+              '<h1 id="sec-A"><span class="sec-tag">1</span>First</h1>',
+              '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
+              '<h1 id="sec-B"><span class="sec-tag">Appendix B</span>Second</h1>' ]);
+    
+    /* SETEXT headers are not affected by this extension! */
+    doTest(5, 'First\n====\n', '<h1>First</h1>\n'); // TODO!!
+
+    /* In common Markdown usage the first section level (#) is reserved for the document title.
+     * However that may be inconvenient, and for that purpose this extension provides the command $title as an alternative.
+     */
+    doTest(6, '$title Main doc\n# First', [
+              '<div class="document-title">Main doc</div>',
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ]);
+
+    /* If the normal hierarchy of sections is not enough for bigger documents you can also organize them into
+     * "major sections" using this extension.
+     * They are numbered with capital letters, and regular sections are numbered across them without resetting.
+     */
+    doTest(7, '$section Part the First\n# Sec A\n\n$section Part the Second\n# Sec B', [
+        '<h1 id="major-sec-A" class="major-section-header"><span class="sec-tag">A</span>Part the First</h1>',
+        '<h1 id="sec-1"><span class="sec-tag">1</span>Sec A</h1>',
+        '<h1 id="major-sec-B" class="major-section-header"><span class="sec-tag">B</span>Part the Second</h1>',
+        '<h1 id="sec-2"><span class="sec-tag">2</span>Sec B</h1>' ]);
 });
 
 
@@ -100,8 +203,9 @@ describe('Tabular', () => {
 |    |||BB|||
 |    |======|`, 'T{H:H1a,H1b;v-,;1v-AA1,v=;02,v=BB2}\n');
 
-    // comment lines can come inbetween table rows (in fact this was the biggest reason for developing the comment line feature in the first place)
-    /*doTest(3, '|#|H2|\n|-|--|\n|1|AA|\n<!-- cmt\n\nline -->\n|2|BB|',
-        '<table>\n<thead>\n  <tr><th>#</th><th>H2</th></tr>\n</thead>\n<tbody>\n  <tr><td>1</td><td>AA</td></tr>\n  <tr><td>2</td><td>BB</td></tr>\n</tbody>\n</table>\n')
-    */
+    // comment lines still work as in tier 1
+    doTest(13, '|#|H2a|\n|-|--|\n|L1a|AA|\n<!-- cmt\n\nline -->\n|L2a|BB|',
+               'T{H:#,H2a;L1a,AA;L2a,BB}\n');
+    doTest(14, '|#|H2a|\n|-|--|\n|L1a|`AA|\\\n<!-- cmt -->\n<!-- line -->\n|L2a|BB`|',
+               'T{H:#,H2a;L1a\nL2a,<code>AA BB</code>}\n');
 });

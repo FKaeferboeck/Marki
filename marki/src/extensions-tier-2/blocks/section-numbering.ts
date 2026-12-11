@@ -7,6 +7,7 @@ import { AnyBlock, Block_Extension, Block_Leaf } from "../../markdown-types.js";
 import { ParsingContext } from "../../block-parser.js";
 import { tier2_command_block_start } from "../traits.js";
 import { MarkdownParserTraits } from "../../markdown-parser.js";
+import { urlEncode } from "src/renderer/util.js";
 
 
 export interface SectionHeaderNumberingElement { label?: string;  num: number; };
@@ -243,7 +244,7 @@ export function makeSectionHeader_handle(B: SectionHeader_ext) : SectionHeader_h
     if(!isAnon(B))
         X.label = label;
     if(!X.anchor)
-        X.anchor = 'sec-' + label;
+        X.anchor = 'sec-' + urlEncode(label.replace(/\s+/g, '-'));
     return X;
 }
 

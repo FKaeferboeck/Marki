@@ -273,8 +273,13 @@ export const gfm_table_traits: GFM_TableTraits = {
     },
 
     continuesHere(LL) {
-        if(LL.type !== "text")
+        if(LL.type !== "text") {
+            // If we hit an empty line and there wasn't a delimiter row until then it isn't a table.
+            // In practise that means it can only be a SETEXT header.
+            if(cast_GFM_TableParser(this).tableParsingStage === "header")
+                return "reject";
             return "end";
+        }
 
         // See paragraph.ts for an explanation of this property:
         if(LL.isSoftContainerContinuation)
