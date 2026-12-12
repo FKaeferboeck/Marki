@@ -11,7 +11,7 @@ import { htmlEntity_traits } from "./inline/html-entity.js";
 import { bang_bracket_traits, image_traits } from "./inline/image.js";
 import { bracket_traits, link_traits } from "./inline/link.js";
 import { rawHTML_traits } from "./inline/raw-html.js";
-import { IncrementalChange_LL, lineContent, linify, LogicalLine, LogicalLine_with_cmt } from "./linify.js";
+import { IncrementalChange_LL, isEOF_line, lineContent, linify, LogicalLine, LogicalLine_with_cmt } from "./linify.js";
 import { AnyBlock, Block, BlockBase, BlockType, BlockType_Container, IncludeFileContext, InlineElement, InlineElementType, isBlockWrapper, isContainer, LinkHandler, MarkdownParserContext, MarkiDocument } from "./markdown-types.js";
 import { AnyBlockTraits, BlockTraits_, BlockContainerTraits, DelimiterTraits, InlineParserTraitsList, ProcessingStepMode, InlineEltTraits_ } from "./traits.js";
 import { blockIterator, LLinfo, startSnippet } from "./util.js";
@@ -519,8 +519,8 @@ export function processLine(this: MarkdownParser, PP: ParseState, LL: LogicalLin
 	case "end": // current block cannot continue in this line, i.e. it ends on its own
 		{
 			const LLD_last = curParser.finish();
-			blockStopHandler(curParser.B, LLD_last.next);
-			return { tryOrderName,  container,  retry: LLD_last.next! as LogicalLine,  curParser: null,  generator: null,  includeFileContext }; // will start a new block in the current line
+			blockStopHandler(curParser.B, LLD_last?.next);
+			return { tryOrderName,  container,  retry: LLD_last?.next! as LogicalLine,  curParser: null,  generator: null,  includeFileContext }; // will start a new block in the current line
 		}
 	case "last": // current block ends after this line, this is its last line
 		curParser.acceptLine(LL, bct, 0);
@@ -593,6 +593,12 @@ export function processContent(this: ParsingContext, LL: LogicalLine_with_cmt, t
 		const P: ParseState = processLines.call(MDP, LL0, null, PS, blockStoper_doNothing);
 		if(MDP.diagnostics)    console.log(`Coming out of parsing with open block`, P.curParser?.type, P.curParser?.getCheckpoint());
 		LL0 = (P.curParser?.finish()?.next || null);
+
+		if(MDP.blocks.length > 0) {
+			const B1 = MDP.blocks[MDP.blocks.length - 1];
+			if(B1.type === "emptySpace" && isEOF_line(B1.content))
+				MDP.blocks.pop();
+		}
 	}
 	return MDP.blocks;
 }

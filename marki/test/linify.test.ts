@@ -26,7 +26,7 @@ cmt -->`;
 
 describe('Full linify()', () => {
     it('Without XML comments', () => {
-        const LS = linify(text0, false, false);
+        const LS = linify(text0, false, false, false);
         const expected: LogicalLine[] = [
             { type: "text",     lineIdx:  0, indent: 0, prefix: '', content: 'Hallooo!' },
             { type: "empty",    lineIdx:  1, indent: 0 },
@@ -54,7 +54,7 @@ describe('Full linify()', () => {
     });
 
     it('With XML comments', () => {
-        const LS = linify(text0, true, false);
+        const LS = linify(text0, true, false, false);
         const expected: LogicalLine_with_cmt[] = [
             { type: "text",     lineIdx:  0, indent: 0, prefix: '', content: 'Hallooo!' },
             { type: "empty",    lineIdx:  1, indent: 0 },

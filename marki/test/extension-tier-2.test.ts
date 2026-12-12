@@ -104,7 +104,7 @@ describe('Section numbering', () => {
               '<h1 id="sec-B"><span class="sec-tag">Appendix B</span>Second</h1>' ]);
     
     /* SETEXT headers are not affected by this extension! */
-    doTest(5, 'First\n====\n', '<h1>First</h1>\n'); // TODO!!
+    doTest(5, 'First\n====', '<h1>First</h1>\n');
 
     /* In common Markdown usage the first section level (#) is reserved for the document title.
      * However that may be inconvenient, and for that purpose this extension provides the command $title as an alternative.

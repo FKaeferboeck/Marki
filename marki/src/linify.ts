@@ -23,8 +23,9 @@ function LL_inherit<T extends LogicalLineType>(B: LogicalLine_base<LogicalLineTy
 }
 
 export interface LogicalLine_emptyish extends LogicalLine_base<"empty"|"emptyish"> {
-    prefix?: string; // prefix can be omitted for empty lines
-    indent:  number; // with emptyish lines nothing comes after the indent/prefix
+    prefix?: string;  // prefix can be omitted for empty lines
+    indent:  number;  // with emptyish lines nothing comes after the indent/prefix
+    eof?:    boolean; // used to create an empty line that serves as an EOF dummy (if the input doesn't end with a line break)
 }
 
 export interface LogicalLine_comment extends LogicalLine_base<"comment"> {
@@ -67,6 +68,9 @@ export const standardBlockStart = (LL: LogicalLine): LL is LogicalLine_text => (
 export const isSpaceLineType: Record<LogicalLineType, boolean> = { empty: true,  emptyish: true,  text: false,  comment: false };
 export const isSpaceLine = (LL: LogicalLine_with_cmt): LL is LogicalLine_emptyish => isSpaceLineType[LL.type];
 
+export const isEOF_line = (LL: LogicalLine_with_cmt | undefined): LL is LogicalLine_emptyish => (LL && isSpaceLine(LL) && LL.eof) || false;
+
+
 export const lineContent    = (LL: LogicalLine_with_cmt | undefined) => (LL?.type === "text" ? LL.content : '');
 export const lineReassemble = (LL: LogicalLine_with_cmt | undefined) => {
     switch(LL?.type) {
@@ -77,8 +81,13 @@ export const lineReassemble = (LL: LogicalLine_with_cmt | undefined) => {
 };
 
 
-export function linify(text: string, makeCommentLines: boolean, link_together = true): LogicalLine_with_cmt[] {
+export function linify(text: string, makeCommentLines: boolean, link_together = true, add_EOF = true): LogicalLine_with_cmt[] {
     const A = linify_(text, makeCommentLines, 0).LLs;
+    if(add_EOF && A.length > 0) {
+        const LL_last = A[A.length - 1];
+        if(!isSpaceLine(LL_last)) // only append EOF dummy if there isn't already an empty line at the end
+            A.push({ type: "empty",  lineIdx: LL_last.lineIdx + 1,  indent: 0,  eof: true });
+    }
     if(link_together)
         for(let i = 1, iN = A.length;  i < iN;  ++i) {
             A[i - 1].next = A[i];

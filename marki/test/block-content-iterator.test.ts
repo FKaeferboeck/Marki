@@ -14,7 +14,7 @@ Last line`;
 
 describe('block content iterator', () => {
     function perform(input: string, with_cmt_lines: boolean, singleLine = false) {
-        const LLs = linify(input, with_cmt_lines);
+        const LLs = linify(input, with_cmt_lines, true, false);
         const It = makeBlockContentIterator(LLs[0] as LogicalLine, singleLine);
         const buf: string[] = [];
         let c: string | false = false;
@@ -58,7 +58,7 @@ describe('block content iterator', () => {
 
 describe('block content reverse iteration', () => {
     function perform(input: string, with_cmt_lines: boolean, singleLine = false) {
-        const LLs = linify(input, with_cmt_lines);
+        const LLs = linify(input, with_cmt_lines, true, false);
         const It = makeBlockContentIterator(LLs[0] as LogicalLine, singleLine);
         const buf: string[] = [];
         let c: string | false = false;

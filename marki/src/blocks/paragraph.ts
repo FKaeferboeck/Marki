@@ -1,7 +1,7 @@
 import { BlockParser, BlockParser_Standard } from "../block-parser.js";
 import { BlockContinuationType, BlockTraits } from "../traits.js";
 import { setext_end_line } from "./sectionHeader_setext.js";
-import { LogicalLine, LogicalLine_with_cmt } from "../linify.js";
+import { isEOF_line, LogicalLine, LogicalLine_with_cmt } from "../linify.js";
 import { MarkdownParserTraits } from "../markdown-parser.js";
 import { BlockIndividualData } from "../markdown-types.js";
 
@@ -23,6 +23,8 @@ export const paragraph_traits: ParagraphTraits = {
     blockType: "paragraph",
 
     continuesHere(LL, isSoftContainerContinuation?: boolean): BlockContinuationType | undefined {
+        if(isEOF_line(LL))
+            return undefined;
         /* The "soft continuation interruption" mechanism handles most cases where a line that might continue a paragraph
          * instead starts a different type of block.
          * But there are some more extreme cases where that other block cannot be recognized by its first line. In those

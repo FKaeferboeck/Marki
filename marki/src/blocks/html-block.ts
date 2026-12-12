@@ -1,5 +1,5 @@
 import { makeBlockTraits } from "../traits.js";
-import { isSpaceLine, lineContent, standardBlockStart } from "../linify.js";
+import { isEOF_line, isSpaceLine, lineContent, standardBlockStart } from "../linify.js";
 
 
 export interface HTML_block {
@@ -77,7 +77,7 @@ export const htmlBlock_traits = makeBlockTraits("htmlBlock", {
     },
 
     continuesHere(LL) {
-        if(this.B.singleLine)
+        if(this.B.singleLine || isEOF_line(LL))
             return "end";
         const content = lineContent(LL);
 

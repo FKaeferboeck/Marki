@@ -1,4 +1,4 @@
-import { measureColOffset, standardBlockStart } from "../linify.js";
+import { isEOF_line, measureColOffset, standardBlockStart } from "../linify.js";
 import { makeBlockContainerTraits } from "../traits.js";
 
 export interface BlockQuote {
@@ -16,6 +16,8 @@ export const blockQuote_traits = makeBlockContainerTraits("blockQuote", {
     },
 
     continuesHere(LL) {
+        if(isEOF_line(LL))
+            return "end";
         if(!standardBlockStart(LL)) // indented code blocks do not interrups block quotes
             return "soft";
         const rexres = /^>\s?/.exec(LL.content);

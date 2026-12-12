@@ -1,6 +1,5 @@
-import { MarkdownParserTraits } from "src/markdown-parser.js";
-import { InlineParserProvider, makeInlineContext_minimal } from "../inline-parsing-context.js";
-import { isSpaceLine, sliceLine, standardBlockStart } from "../linify.js";
+import { makeInlineContext_minimal } from "../inline-parsing-context.js";
+import { isEOF_line, isSpaceLine, sliceLine, standardBlockStart } from "../linify.js";
 import { AnyInline } from "../markdown-types.js";
 import { makeBlockTraits } from "../traits.js";
 import { firstWord, makeBlockContentIterator } from "../util.js";
@@ -48,6 +47,8 @@ export const fenced_traits = makeBlockTraits("fenced", {
     },
 
     continuesHere(LL) {
+        if(isEOF_line(LL))
+            return "end";
         if(standardBlockStart(LL)) {
             const rex = new RegExp(`^${this.B.fence_type}{${this.B.fence_length},}\s*$`);
             if(rex.test(LL.content))

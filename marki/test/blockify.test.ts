@@ -45,7 +45,7 @@ const parser = new MarkdownParser();
 function doTest(title: string, input: string, target_: { type: BlockType,  extent: number }[], verbose?: boolean) {
     test(title, () => {
         parser.diagnostics = verbose || false;
-        const LLs     = linify(input, false);
+        const LLs     = linify(input, false, true, false);
         const target  = resultMaker(target_);
         const blocks  = processContent.call(parser, LLs[0], undefined);
         const blocks_ = blocks_check(blocks);
