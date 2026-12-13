@@ -1,8 +1,9 @@
-import { describe } from 'vitest'
+import { describe, expect } from 'vitest'
 import { MarkdownParserTraits } from '../src/markdown-parser';
 import { extendTier1 } from "../src/extensions-tier-1/traits";
 import { markdownRendererTraits_standard } from '../src/renderer/renderer-standard';
 import { makeTestExecutor } from './gfm.test';
+import { MarkiDocument } from '../src/markdown-types';
 
 const tier1_MDPT = new MarkdownParserTraits();
 extendTier1(tier1_MDPT, markdownRendererTraits_standard);
@@ -51,10 +52,13 @@ describe('Section numbering', () => {
 
     /* In common Markdown usage the first section level (#) is reserved for the document title, if there is only one of them.
      * If successfully detected, all the other section headers are lifted up one level.
+     * Additionally the document title is rendered as plain text and returned through the MarkiDocument object, so that it can be used
+     * e.g. for the served document's <title> element.
      */
     doTest(6, '# Main doc\n## First', [
               '<div class="document-title">Main doc</div>',
-              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ]);
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ],
+              doc => expect(doc.title).toBe('Main doc'));
 });
 
 

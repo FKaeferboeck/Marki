@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { MarkdownParser, MarkdownParserTraits } from '../src/markdown-parser';
+import { makeMarkiDocument, MarkdownParser, MarkdownParserTraits } from '../src/markdown-parser';
 import { MarkdownRendererInstance } from '../src/renderer/renderer';
 import { MarkiDocument } from '../src/markdown-types';
 import { extendGFM } from "../src/gfm/traits";
@@ -80,17 +80,9 @@ function tableTest(s: string) {
 export function makeTestExecutor(test_MDPT: MarkdownParserTraits) {
     const parser   = new MarkdownParser(test_MDPT);
     const renderer = new MarkdownRendererInstance(parser);
-    return function doTest(idx: number | string, input: string, myParserResult: string | string[]) {
+    return function doTest(idx: number | string, input: string, myParserResult: string | string[], extraChecker?: (doc: MarkiDocument) => void) {
         test('' + idx, async () => {
-            const doc: MarkiDocument = {
-                URL: `Marki-UnitTest-${idx}.sdsmd`,
-                title: undefined,
-                input,
-                LLs: [],
-                blocks: [],
-                localCtx: { }
-            }
-
+            const doc = makeMarkiDocument(input, `Marki-UnitTest-${idx}.sdsmd`);
             await parser.processDocument(doc);
             const my_result_custom = clearify(renderer.renderAsString(doc.blocks));
             if(typeof myParserResult !== "string")
@@ -98,6 +90,8 @@ export function makeTestExecutor(test_MDPT: MarkdownParserTraits) {
             const expected_result = tableTest(myParserResult);
 
             expect(my_result_custom).toEqual(expected_result);
+            if(extraChecker)
+                extraChecker(doc);
         });
     };
 }

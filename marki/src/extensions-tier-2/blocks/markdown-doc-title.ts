@@ -1,3 +1,4 @@
+import { getSectionNumbering_ctx } from "src/exports/index-extensions.js";
 import { measureColOffset } from "../../linify.js";
 import { Block_Extension } from "../../markdown-types.js";
 import { EasyInserter, Inserter, MarkdownRendererInstance } from "../../renderer/renderer.js";
@@ -8,9 +9,6 @@ export const markdown_doc_title_type = "ext_tier2_title" as const;
 
 export interface MarkdownDocTitle {
     title: string;
-}
-export interface MarkdownDocTitle_ctx {
-    doc_title?: string;
 }
 
 
@@ -30,11 +28,10 @@ export const markdown_doc_title_traits: ExtensionBlockTraits<MarkdownDocTitle> =
 
     continuesHere: () => "end",
 
-    processingStep(doc) {
+    processingStep() {
         const B = this.localCtx.singletons[markdown_doc_title_traits.blockType];
-        const ctx = this.localCtx as MarkdownDocTitle_ctx;
-        if(B && castExtensionBlock(B, markdown_doc_title_traits))
-            doc.title = ctx.doc_title = B.title;
+        if(B)
+            getSectionNumbering_ctx(this).doc_title = B;
         return Promise.resolve();
     },
 

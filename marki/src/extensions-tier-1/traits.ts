@@ -4,7 +4,7 @@ import { MarkdownParserTraits } from "../markdown-parser.js";
 import { MarkdownRendererTraits } from "../renderer/renderer.js";
 import { register_hardEmphasis } from "./inline/hard-emphasis.js";
 import { register_SpecialSymbol } from "./inline/symbols.js";
-import { sectionHeader_ext_render, sectionHeader_ext_traits } from "./blocks/section-numbering.js";
+import { renderDocumentTitleAsText, sectionHeader_ext_render, sectionHeader_ext_traits } from "./blocks/section-numbering.js";
 
 
 export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRendererTraits) {
@@ -13,6 +13,7 @@ export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRenderer
 
     MDPT.blockTraitsList.sectionHeader = sectionHeader_ext_traits;
     MDPT.afterBlockParsingSteps.parallel.push("sectionHeader"); // assign numbers to the collected headings after block parsing
+    MDPT.addAfterInlineStep(renderDocumentTitleAsText);
     if(MDRT)
         MDRT.blockHandler.sectionHeader = sectionHeader_ext_render;
     

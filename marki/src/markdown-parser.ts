@@ -114,10 +114,9 @@ export class BlockParserProvider {
 
 
 export type ProcessingStepHandler            = (this: ParsingContext, doc: MarkiDocument) => Promise<void>;
-export type AfterInlineProcessingStepHandler = (this: ParsingContext) => Promise<void>;
 
 export type ProcessingStep            = BlockType         | ProcessingStepHandler;
-export type AfterInlineProcessingStep = InlineElementType | AfterInlineProcessingStepHandler
+export type AfterInlineProcessingStep = InlineElementType | ProcessingStepHandler;
 
 
 export class MarkdownParserTraits {
@@ -315,7 +314,7 @@ export class MarkdownParser implements BlockContainer, ParsingContext {
 				if(B.inlineContent)
 					pairUpDelimiters(B.inlineContent);
 			}
-		}).then(() => this.processAfterInlineStep()).then(() => doc)
+		}).then(() => this.processAfterInlineStep(doc)).then(() => doc)
 	}
 
 	updateDocument(doc: MarkiDocument, delta: IncrementalChange_LL) {
@@ -390,10 +389,10 @@ export class MarkdownParser implements BlockContainer, ParsingContext {
 		}
 	}
 
-	processAfterInlineStep() {
+	processAfterInlineStep(doc: MarkiDocument) {
 		const afterInlineSteps: {
-			parallel:     AfterInlineProcessingStepHandler[];
-			postParallel: AfterInlineProcessingStepHandler[];
+			parallel:     ProcessingStepHandler[];
+			postParallel: ProcessingStepHandler[];
 		} = { parallel: [],  postParallel: [] };
 		this.MDPT.afterInlineSteps.forEach(step => {
 			if(typeof step === "function")
@@ -406,10 +405,10 @@ export class MarkdownParser implements BlockContainer, ParsingContext {
 			}
 		});
 
-		let prom = Promise.all(afterInlineSteps.parallel.map(fct => fct.call(this))).then(() => {});
+		let prom = Promise.all(afterInlineSteps.parallel.map(fct => fct.call(this, doc))).then(() => {});
 		for(const fct of afterInlineSteps.postParallel)
 		{
-			prom = prom.then(() => fct.call(this));
+			prom = prom.then(() => fct.call(this, doc));
 		}
 		return prom;
 	}
@@ -623,5 +622,8 @@ export function reprocessContent(ctx: ParsingContext, LL: LogicalLine_with_cmt, 
 		}
 	}
 	return Bs;
-
 }
+
+
+export const makeMarkiDocument = (input: string, URL?: string): MarkiDocument =>
+    ({ URL,  title: undefined,  input,  LLs: [],  blocks: [],  localCtx: { } });

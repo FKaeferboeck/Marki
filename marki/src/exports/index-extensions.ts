@@ -6,7 +6,6 @@ export { makeSectionHeader_handle, SectionHeaderNumberingElement, SectionHeader_
 
 export * from "../extensions-tier-2/blocks/source-include.js";
 export * from "../extensions-tier-2/traits.js";
-export { MarkdownDocTitle_ctx } from "../extensions-tier-2/blocks/markdown-doc-title.js";
 
 export { extendGFM } from "../gfm/traits.js";
 export { getCustomHTMLEntitiesList } from "../inline/html-entity.js";

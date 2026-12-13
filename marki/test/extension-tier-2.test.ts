@@ -1,4 +1,4 @@
-import { describe } from 'vitest'
+import { describe, expect } from 'vitest'
 import { MarkdownParserTraits } from '../src/markdown-parser';
 import { extendTier2 } from '../src/extensions-tier-2/traits';
 import { markdownRendererTraits_standard } from '../src/renderer/renderer-standard';
@@ -103,7 +103,8 @@ describe('Section numbering', () => {
      */
     doTest(4, '$title Main doc\n# First', [
               '<div class="document-title">Main doc</div>',
-              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ]);
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ],
+              doc => expect(doc.title).toBe('Main doc'));
 
     /* If the normal hierarchy of sections is not enough for bigger documents you can also organize them into
      * "major sections" using this extension.

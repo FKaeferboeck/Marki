@@ -1,11 +1,10 @@
 import { sectionHeader_trimEndMarker } from "../../blocks/sectionHeader.js";
-import { lineContent, measureColOffset, standardBlockStart } from "../../linify.js";
+import { measureColOffset, standardBlockStart } from "../../linify.js";
 import { BlockTraits } from "../../traits.js";
 import { blockIterator, makeBlockContentIterator, sliceLL_to } from "../../util.js";
 import { MarkdownRendererInstance, Inserter, EasyInserter } from "../../renderer/renderer.js";
-import { AnyBlock, Block_Extension, Block_Leaf } from "../../markdown-types.js";
+import { Block_Extension, Block_Leaf, BlockBase, BlockType, MarkdownParserContext, MarkiDocument } from "../../markdown-types.js";
 import { ParsingContext } from "../../block-parser.js";
-import { MarkdownParserTraits } from "../../markdown-parser.js";
 import { urlEncode } from "../../renderer/util.js";
 
 
@@ -28,13 +27,14 @@ export interface SectionHeaderTraitsExt {
 
 
 interface SectionNumbering_ctx {
+    doc_title?:              BlockBase<BlockType>;
     table_of_contents_title: string;
-    section_headers: (Block_Leaf<"sectionHeader"> & SectionHeader_ext)[];
-    auto_title_detected: boolean;
+    section_headers:         (Block_Leaf<"sectionHeader"> & SectionHeader_ext)[];
+    auto_title_detected:     boolean;
 }
 
-export function getSectionNumbering_ctx(ctx: ParsingContext | MarkdownParserTraits) {
-    const t_o_c = (ctx.globalCtx as SectionNumbering_ctx);
+export function getSectionNumbering_ctx(ctx: ParsingContext) {
+    const t_o_c = (ctx.localCtx as MarkdownParserContext as SectionNumbering_ctx);
     t_o_c.table_of_contents_title ||= 'Table of Contents';
     t_o_c.section_headers         ||= [];
     t_o_c.auto_title_detected     ||= false;
@@ -95,9 +95,9 @@ export const sectionHeader_ext_traits: SectionHeaderExt_Traits = {
     processingStep(doc) {
         const localCtx = getSectionNumbering_ctx(this);
         const traits = this.MDP.MDPT.blockTraitsList.sectionHeader as SectionHeaderExt_Traits;
-        localCtx.auto_title_detected = doSectionNumbering(this, doc.blocks, false) && traits.autoPageTitle;
+        localCtx.auto_title_detected = doSectionNumbering(this, doc, false) && traits.autoPageTitle;
         if(localCtx.auto_title_detected)
-            doSectionNumbering(this, doc.blocks, true);
+            doSectionNumbering(this, doc, true);
         return Promise.resolve();
     },
 
@@ -122,22 +122,24 @@ const header_types: Record<string, true> = {
     ext_tier2_major_section: true
 };
 
-export function doSectionNumbering(ctx: ParsingContext, Bs: AnyBlock[], autoTitle: boolean) {
+export function doSectionNumbering(ctx: ParsingContext, doc: MarkiDocument, autoTitle: boolean) {
     const toc_ctx = getSectionNumbering_ctx(ctx);
     const numberingStack: SectionHeaderNumberingElement[] = [];
     const anonStack: number[] = [];
     let anonLevel = 100, nMajorSections = 0, autoTitlePossible = true, isFirst = true;
     toc_ctx.section_headers = []; // reset
 
-    for(const B_ of blockIterator(Bs, "full")) {
+    for(const B_ of blockIterator(doc.blocks, "full")) {
         if(!(B_.type in header_types))
             continue;
         const B = B_ as Block_Leaf<"sectionHeader"> & SectionHeader_ext;
         toc_ctx.section_headers.push(B);
 
         if(B.level === 1) {
-            if(autoTitle)
+            if(autoTitle) {
+                toc_ctx.doc_title = B;
                 continue;
+            }
             /* Auto titleing is possible with the following conditions:
              *   - There is exactly one level 1 section (#)
              *   - There are no higher level sections before it.
@@ -263,3 +265,13 @@ export function sectionHeader_ext_render(this: MarkdownRendererInstance, B_: Blo
     this.renderBlockContent(B_, I1).add(`</h${Math.max(level, 1)}>`)
     I.appendInserter(I1);
 };
+
+
+export function renderDocumentTitleAsText(this: ParsingContext, doc: MarkiDocument) {
+    const B = getSectionNumbering_ctx(this).doc_title;
+    if(B?.inlineContent) {
+        const renderer = new MarkdownRendererInstance(this.MDP);
+        doc.title = renderer.inlineRenderers.plain.render(B.inlineContent, new EasyInserter().setMode("inline"), true).join();
+    }
+    return Promise.resolve();
+}
