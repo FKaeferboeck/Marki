@@ -21,6 +21,43 @@ describe('Symbols', () => {
 });
 
 
+describe('Section numbering', () => {
+    doTest(1, '# First\n## Inside first\n# Second', [
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>',
+              '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
+              '<h1 id="sec-2"><span class="sec-tag">2</span>Second</h1>' ]);
+    
+    /* Anonymous sections are only available in tier 2. */
+    doTest(2, '#* First\n## Inside first\n# Second\n##* Inside second', [
+              '<p>#* First</p>',
+              '<h2 id="sec-0.1"><span class="sec-tag">0.1</span>Inside first</h2>',
+              '<h1 id="sec-1"><span class="sec-tag">1</span>Second</h1>',
+              '<p>##* Inside second</p>' ]);
+    
+    /* Custom section labels are only available in tier 2. */
+    doTest(3, '#:A First\n## Inside first\n#:{Appändix B} Second\n## Inside second', [
+              '<p>#:A First</p>',
+              '<h2 id="sec-0.1"><span class="sec-tag">0.1</span>Inside first</h2>',
+              '<p>#:{Appändix B} Second</p>',
+              '<h2 id="sec-0.2"><span class="sec-tag">0.2</span>Inside second</h2>' ]);
+
+    /* Custom section anchors are only available in tier 2. */
+    doTest(4, '#@A First\n## Inside first', [
+              '<p>#@A First</p>',
+              '<h2 id="sec-0.1"><span class="sec-tag">0.1</span>Inside first</h2>' ]);
+    
+    /* SETEXT headers are not affected by this extension! */
+    doTest(5, 'First\n====', '<h1>First</h1>\n');
+
+    /* In common Markdown usage the first section level (#) is reserved for the document title, if there is only one of them.
+     * If successfully detected, all the other section headers are lifted up one level.
+     */
+    doTest(6, '# Main doc\n## First', [
+              '<div class="document-title">Main doc</div>',
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ]);
+});
+
+
 describe('Tabular', () => {
     // === arrow alignment syntax
     /* Feature not active in tier 1 */

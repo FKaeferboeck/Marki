@@ -1,13 +1,12 @@
 import { sectionHeader_trimEndMarker } from "../../blocks/sectionHeader.js";
-import { measureColOffset, standardBlockStart } from "../../linify.js";
-import { BlockTraits, castExtensionBlock, ExtensionBlockTraits } from "../../traits.js";
+import { lineContent, measureColOffset, standardBlockStart } from "../../linify.js";
+import { BlockTraits } from "../../traits.js";
 import { blockIterator, makeBlockContentIterator, sliceLL_to } from "../../util.js";
 import { MarkdownRendererInstance, Inserter, EasyInserter } from "../../renderer/renderer.js";
 import { AnyBlock, Block_Extension, Block_Leaf } from "../../markdown-types.js";
 import { ParsingContext } from "../../block-parser.js";
-import { tier2_command_block_start } from "../traits.js";
 import { MarkdownParserTraits } from "../../markdown-parser.js";
-import { urlEncode } from "src/renderer/util.js";
+import { urlEncode } from "../../renderer/util.js";
 
 
 export interface SectionHeaderNumberingElement { label?: string;  num: number; };
@@ -20,23 +19,31 @@ export interface SectionHeader_ext {
     numbering?: (SectionHeaderNumberingElement | { anon: number[]; })[];
 }
 
-
-interface TableOfContents_ctx {
-    table_of_contents_title: string;
-    section_headers: (Block_Leaf<"sectionHeader"> & SectionHeader_ext)[];
+export interface SectionHeaderTraitsExt {
+    allowAnonymous:     boolean;
+    allowCustomLabels:  boolean;
+    allowCustomAnchors: boolean;
+    autoPageTitle:      boolean;
 }
 
-export function getTableOfContents_ctx(ctx: ParsingContext | MarkdownParserTraits) {
-    const t_o_c = (ctx.globalCtx as TableOfContents_ctx);
+
+interface SectionNumbering_ctx {
+    table_of_contents_title: string;
+    section_headers: (Block_Leaf<"sectionHeader"> & SectionHeader_ext)[];
+    auto_title_detected: boolean;
+}
+
+export function getSectionNumbering_ctx(ctx: ParsingContext | MarkdownParserTraits) {
+    const t_o_c = (ctx.globalCtx as SectionNumbering_ctx);
     t_o_c.table_of_contents_title ||= 'Table of Contents';
-    t_o_c.section_headers ||= [];
+    t_o_c.section_headers         ||= [];
+    t_o_c.auto_title_detected     ||= false;
     return t_o_c;
 }
 
-const markdown_major_section_type = "ext_tier2_major_section" as const;
+export type SectionHeaderExt_Traits = BlockTraits<"sectionHeader", SectionHeader_ext, SectionHeaderTraitsExt>;
 
-
-export const sectionHeader_ext_traits: BlockTraits<"sectionHeader", SectionHeader_ext> = {
+export const sectionHeader_ext_traits: SectionHeaderExt_Traits = {
     blockType: "sectionHeader",
 
     startsHere(LL, B) {
@@ -48,16 +55,25 @@ export const sectionHeader_ext_traits: BlockTraits<"sectionHeader", SectionHeade
 
         B.level = rexres[1].length;
         B.anon = !!rexres[2];
+        if(B.anon && !this.traits.allowAnonymous)
+            return -1;
         const extras = rexres[3];
         const rex = /(?:@[A-Za-z\d\-_]+|:(?!\{)[^\s@]+|:\{[^\}]+\})/g;
         for(const m of extras.matchAll(rex)) {
             const extra = m[0];
-            if(extra.startsWith('@'))
+            if(extra.startsWith('@')) {
+                if(!this.traits.allowCustomAnchors)
+                    return -1;
                 B.anchor = extra.slice(1);
-            else if(extra[1] === '{')
-                B.label = extra.slice(2, -1);
-            else
-                B.label = extra.slice(1);
+            }
+            else { // custom label
+                if(!this.traits.allowCustomLabels)
+                    return -1;
+                else if(extra[1] === '{')
+                    B.label = extra.slice(2, -1);
+                else
+                    B.label = extra.slice(1);
+            }
         }
         return measureColOffset(LL, rexres[0].length) + LL.indent;
     },
@@ -77,13 +93,22 @@ export const sectionHeader_ext_traits: BlockTraits<"sectionHeader", SectionHeade
     },
 
     processingStep(doc) {
-        doSectionNumbering(this, doc.blocks);
+        const localCtx = getSectionNumbering_ctx(this);
+        const traits = this.MDP.MDPT.blockTraitsList.sectionHeader as SectionHeaderExt_Traits;
+        localCtx.auto_title_detected = doSectionNumbering(this, doc.blocks, false) && traits.autoPageTitle;
+        if(localCtx.auto_title_detected)
+            doSectionNumbering(this, doc.blocks, true);
         return Promise.resolve();
     },
 
     allowSoftContinuations: false,
-    allowCommentLines: false,
-    isInterrupter: true,
+    allowCommentLines:      false,
+    isInterrupter:          true,
+
+    allowAnonymous:    false,
+    allowCustomLabels: false,
+    allowCustomAnchors:   false,
+    autoPageTitle:     true,
 
     defaultBlockInstance: {
         level: -1,
@@ -92,14 +117,16 @@ export const sectionHeader_ext_traits: BlockTraits<"sectionHeader", SectionHeade
 };
 
 
-const header_types: Record<string, true> = { sectionHeader: true };
-header_types[markdown_major_section_type] = true;
+const header_types: Record<string, true> = {
+    sectionHeader:           true,
+    ext_tier2_major_section: true
+};
 
-export function doSectionNumbering(ctx: ParsingContext, Bs: AnyBlock[]) {
-    const toc_ctx = getTableOfContents_ctx(ctx);
+export function doSectionNumbering(ctx: ParsingContext, Bs: AnyBlock[], autoTitle: boolean) {
+    const toc_ctx = getSectionNumbering_ctx(ctx);
     const numberingStack: SectionHeaderNumberingElement[] = [];
     const anonStack: number[] = [];
-    let anonLevel = 100, nMajorSections = 0;
+    let anonLevel = 100, nMajorSections = 0, autoTitlePossible = true, isFirst = true;
     toc_ctx.section_headers = []; // reset
 
     for(const B_ of blockIterator(Bs, "full")) {
@@ -108,31 +135,49 @@ export function doSectionNumbering(ctx: ParsingContext, Bs: AnyBlock[]) {
         const B = B_ as Block_Leaf<"sectionHeader"> & SectionHeader_ext;
         toc_ctx.section_headers.push(B);
 
+        if(B.level === 1) {
+            if(autoTitle)
+                continue;
+            /* Auto titleing is possible with the following conditions:
+             *   - There is exactly one level 1 section (#)
+             *   - There are no higher level sections before it.
+             *   - That section has no extended properties (anonymous marker, custom anchor or label)
+             *   - There is no $title element in the document.
+             */
+            if(!isFirst || (B.anon || B.anchor || B.label || ctx.localCtx.singletons["ext_tier2_title"]))
+                autoTitlePossible = false;
+        }
+        else if(isFirst)
+            autoTitlePossible = false;
+        isFirst = false;
+
         if(B.level === 0) { // major section
             B.label = String.fromCharCode(0x41 + nMajorSections++); // A, B, C, ...
             continue;
         }
 
+        const level = (autoTitle ? B.level - 1 : B.level);
+
         // Section is anonymous if it is explicitly anonymous or has an anonymous ancestor
         const isAnon = (() => {
             if(B.anon)
-                anonLevel = Math.min(anonLevel, B.level);
-            else if(B.level <= anonLevel)
+                anonLevel = Math.min(anonLevel, level);
+            else if(level <= anonLevel)
                 anonLevel = 100;
-            return (B.anon || B.level >= anonLevel);
+            return (B.anon || level >= anonLevel);
         })();
 
-        while(anonStack.length > B.level)
+        while(anonStack.length > level)
             anonStack.pop();
         if(isAnon) {
-            while(anonStack.length < B.level)
+            while(anonStack.length < level)
                 anonStack.push(0);
             ++anonStack[anonStack.length - 1];
         }
 
-        while(numberingStack.length > B.level)
+        while(numberingStack.length > level)
             numberingStack.pop();
-        while(numberingStack.length < B.level)
+        while(numberingStack.length < level)
             numberingStack.push({ num: 0 });
 
         const I = numberingStack[numberingStack.length - 1];
@@ -150,69 +195,8 @@ export function doSectionNumbering(ctx: ParsingContext, Bs: AnyBlock[]) {
         }
         B.numbering = numberingStack.map(I => ({ ... I }));
     }
+    return autoTitlePossible;
 }
-
-
-/******************************************************************************************************************************************/
-
-export const major_section_ext_traits: ExtensionBlockTraits<SectionHeader_ext> = {
-    blockType: markdown_major_section_type,
-
-    startsHere(LL, B) {
-        if(!tier2_command_block_start(this.MDP, LL))
-            return -1;
-        const rexres = /^.section\s*/i.exec(LL.content);
-        if(!rexres)
-            return -1;
-        B.level = 0;
-        return measureColOffset(LL, rexres[0].length) + LL.indent;
-    },
-
-    continuesHere: () => "end",
-
-    allowSoftContinuations: false,
-    allowCommentLines: false,
-    isInterrupter: true,
-
-    defaultBlockInstance: {
-        level: -1,
-        anon: false
-    }
-};
-
-
-/******************************************************************************************************************************************/
-
-const markdown_table_of_contents_type = "ext_tier2_table_of_contents" as const;
-
-interface TableOfContentsParams {
-    levels: number;
-}
-
-export const markdown_table_of_contents_traits: ExtensionBlockTraits<TableOfContentsParams> = {
-    blockType: markdown_table_of_contents_type,
-
-    startsHere(LL, B) {
-        if(!tier2_command_block_start(this.MDP, LL))
-            return -1;
-        const rexres = /^.tableofcontents(\s*\(\s*\d+\s*\)|\s*\[\s*\d+\s*\]|\s*\{\s*\d+\s*\}|\s+\d+)?\s*/i.exec(LL.content);
-        if(!rexres)
-            return -1;
-        if(rexres[1]) {
-            let level = rexres[1].trim();
-            if(level[0] in { '(': true,  '[': true,  '{': true })
-                level = level.slice(1, -1);
-            B.levels = +level;
-        }
-        return measureColOffset(LL, rexres[0].length) + LL.indent;
-    },
-
-    continuesHere: () => "end",
-
-    allowSoftContinuations: false,
-    allowCommentLines: false,
-    defaultBlockInstance: { levels: 3 }
-};
 
 
 
@@ -249,41 +233,33 @@ export function makeSectionHeader_handle(B: SectionHeader_ext) : SectionHeader_h
 }
 
 
+export function renderDocumentTitle(renderer: MarkdownRendererInstance, B: Block_Leaf<"sectionHeader"> | Block_Extension, I: Inserter) {
+    const I1 = new EasyInserter(I);
+    I1.add(`<div class="document-title">`);
+    renderer.renderBlockContent(B, I1, "trimmed").add(`</div>`);
+    I.appendInserter(I1);
+}
+
+
 export function sectionHeader_ext_render(this: MarkdownRendererInstance, B_: Block_Leaf<"sectionHeader"> | Block_Extension, I: Inserter, extra_classes?: string) {
     const B = B_ as Block_Leaf<"sectionHeader"> & SectionHeader_ext;
     if(typeof B.anon !== "boolean")
         throw new Error('Wrong rendering function for section header block extension');
+
+    const autoTitle = getSectionNumbering_ctx(this.ctx).auto_title_detected;
+    if(B.level === 1 && autoTitle)
+        return renderDocumentTitle(this, B, I);
     
     const H = makeSectionHeader_handle(B);
+    const level = (B.level > 0 && autoTitle ? B.level - 1 : B.level);
     const I1 = new EasyInserter(I);
-    if(B.level === 0)
+    if(level === 0)
         I1.add(`<h1 id="${H.anchor}" class="major-section-header${extra_classes ? ' ' + extra_classes : ''}">`);
     else
-        I1.add(`<h${B.level} id="${H.anchor}"${extra_classes ? ' class="' + extra_classes + '"' : ''}>`);
+        I1.add(`<h${level} id="${H.anchor}"${extra_classes ? ' class="' + extra_classes + '"' : ''}>`);
 
     if(H.label)
         I1.add(`<span class="sec-tag">${H.label}</span>`);
-    this.renderBlockContent(B_, I1).add(`</h${Math.max(B.level, 1)}>`)
+    this.renderBlockContent(B_, I1).add(`</h${Math.max(level, 1)}>`)
     I.appendInserter(I1);
-};
-
-
-export function ext_tier2_table_of_contents_render(this: MarkdownRendererInstance, B: Block_Extension, I: Inserter) {
-    if(!castExtensionBlock(B, markdown_table_of_contents_traits))    return;
-    const ctx = getTableOfContents_ctx(this.ctx);
-    I.add('<fieldset class="table-of-content">');
-    const I1 = (new EasyInserter(I)).add(`<legend>`);
-    if(B.inlineContent?.length)
-        this.renderBlockContent(B, I1, "trimmed");
-    else
-        I1.add(ctx.table_of_contents_title);
-    I.appendInserter(I1.add(`</legend>`));
-    for(const B1 of ctx.section_headers) {
-        if(B1.level > 2)
-            continue;
-        const H = makeSectionHeader_handle(B1);
-        const I1 = (new EasyInserter(I)).add(`<div class="level-${B1.level}"><div>${H.label || ''}</div><div><a href="#${H.anchor}">`);
-        I.appendInserter(this.renderBlockContent(B1, I1).add(`</a></div></div>`));
-    }
-    I.add('</fieldset>');
 };

@@ -72,13 +72,8 @@ describe('Styling', () => {
 
 
 describe('Section numbering', () => {
-    doTest(1, '# First\n## Inside first\n# Second', [
-              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>',
-              '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
-              '<h1 id="sec-2"><span class="sec-tag">2</span>Second</h1>' ]);
-    
     /* Sections marked with an asterisk remain unnumbered. */
-    doTest(2, '#* First\n## Inside first\n# Second\n##* Inside second', [
+    doTest(1, '#* First\n## Inside first\n# Second\n##* Inside second', [
               '<h1 id="sec-anon-1">First</h1>',
               '<h2 id="sec-anon-1.1">Inside first</h2>',
               '<h1 id="sec-1"><span class="sec-tag">1</span>Second</h1>',
@@ -87,7 +82,7 @@ describe('Section numbering', () => {
     /* By default sections are numbered by 1, 2, ... but you can use a colon to give custom labels.
      * If they need to contain spaces you can enclose them in { ... }
      */
-    doTest(3, '#:A First\n## Inside first\n#:{Appändix B} Second\n## Inside second', [
+    doTest(2, '#:A First\n## Inside first\n#:{Appändix B} Second\n## Inside second', [
               '<h1 id="sec-A"><span class="sec-tag">A</span>First</h1>',
               '<h2 id="sec-A.1"><span class="sec-tag">A.1</span>Inside first</h2>',
               '<h1 id="sec-App%C3%A4ndix-B"><span class="sec-tag">Appändix B</span>Second</h1>',
@@ -98,18 +93,15 @@ describe('Section numbering', () => {
      * affecting the visible link label.
      * Custom anchors don't get inherited from parent sections.
      */
-    doTest(4, '#@A First\n## Inside first\n#@B:{Appendix B} Second', [
+    doTest(3, '#@A First\n## Inside first\n#@B:{Appendix B} Second', [
               '<h1 id="sec-A"><span class="sec-tag">1</span>First</h1>',
               '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
               '<h1 id="sec-B"><span class="sec-tag">Appendix B</span>Second</h1>' ]);
-    
-    /* SETEXT headers are not affected by this extension! */
-    doTest(5, 'First\n====', '<h1>First</h1>\n');
 
     /* In common Markdown usage the first section level (#) is reserved for the document title.
      * However that may be inconvenient, and for that purpose this extension provides the command $title as an alternative.
      */
-    doTest(6, '$title Main doc\n# First', [
+    doTest(4, '$title Main doc\n# First', [
               '<div class="document-title">Main doc</div>',
               '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>' ]);
 
@@ -117,7 +109,7 @@ describe('Section numbering', () => {
      * "major sections" using this extension.
      * They are numbered with capital letters, and regular sections are numbered across them without resetting.
      */
-    doTest(7, '$section Part the First\n# Sec A\n\n$section Part the Second\n# Sec B', [
+    doTest(5, '$section Part the First\n# Sec A\n\n$section Part the Second\n# Sec B', [
         '<h1 id="major-sec-A" class="major-section-header"><span class="sec-tag">A</span>Part the First</h1>',
         '<h1 id="sec-1"><span class="sec-tag">1</span>Sec A</h1>',
         '<h1 id="major-sec-B" class="major-section-header"><span class="sec-tag">B</span>Part the Second</h1>',

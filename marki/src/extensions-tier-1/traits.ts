@@ -4,12 +4,18 @@ import { MarkdownParserTraits } from "../markdown-parser.js";
 import { MarkdownRendererTraits } from "../renderer/renderer.js";
 import { register_hardEmphasis } from "./inline/hard-emphasis.js";
 import { register_SpecialSymbol } from "./inline/symbols.js";
+import { sectionHeader_ext_render, sectionHeader_ext_traits } from "./blocks/section-numbering.js";
 
 
 export function extendTier1(MDPT: MarkdownParserTraits, MDRT? : MarkdownRendererTraits) {
     extendGFM(MDPT, MDRT);
     MDPT.makeCommentLines = true;
 
+    MDPT.blockTraitsList.sectionHeader = sectionHeader_ext_traits;
+    MDPT.afterBlockParsingSteps.parallel.push("sectionHeader"); // assign numbers to the collected headings after block parsing
+    if(MDRT)
+        MDRT.blockHandler.sectionHeader = sectionHeader_ext_render;
+    
     const tier1_table_traits = { ... gfm_table_traits };
     tier1_table_traits.allowCommentLines     = true;
     tier1_table_traits.allowHeaderless       = true;
