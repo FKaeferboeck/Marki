@@ -18,24 +18,30 @@ export interface SectionHeader_ext {
     numbering?: (SectionHeaderNumberingElement | { anon: number[]; })[];
 }
 
+export type SectionHeaderBlock = Block_Leaf<"sectionHeader"> & SectionHeader_ext;
+
 export interface SectionHeaderTraitsExt {
-    allowAnonymous:     boolean;
-    allowCustomLabels:  boolean;
-    allowCustomAnchors: boolean;
-    autoPageTitle:      boolean;
+    allowAnonymous:         boolean;
+    allowCustomLabels:      boolean;
+    allowCustomAnchors:     boolean;
+    autoPageTitle:          boolean;
+    sectionAwareBlockTypes: BlockType[]; // block types for which it will be recorded which section they're in
+}
+
+// add this to a block to enable it to store which section it lies in.
+export interface SectionAware {
+    inSection?: SectionHeaderBlock;
 }
 
 
 interface SectionNumbering_ctx {
-    doc_title?:              BlockBase<BlockType>;
-    table_of_contents_title: string;
-    section_headers:         (Block_Leaf<"sectionHeader"> & SectionHeader_ext)[];
-    auto_title_detected:     boolean;
+    doc_title?:          BlockBase<BlockType>;
+    section_headers:     SectionHeaderBlock[];
+    auto_title_detected: boolean;
 }
 
 export function getSectionNumbering_ctx(ctx: ParsingContext) {
     const t_o_c = (ctx.localCtx as MarkdownParserContext as SectionNumbering_ctx);
-    t_o_c.table_of_contents_title ||= 'Table of Contents';
     t_o_c.section_headers         ||= [];
     t_o_c.auto_title_detected     ||= false;
     return t_o_c;
@@ -78,7 +84,7 @@ export const sectionHeader_ext_traits: SectionHeaderExt_Traits = {
         return measureColOffset(LL, rexres[0].length) + LL.indent;
     },
 
-    continuesHere() { return "end"; }, // section headers are single-line
+    continuesHere: () => "end", // section headers are single-line
 
     postprocessContentLine(LL) {
         if(LL.type === "empty")
@@ -95,9 +101,9 @@ export const sectionHeader_ext_traits: SectionHeaderExt_Traits = {
     processingStep(doc) {
         const localCtx = getSectionNumbering_ctx(this);
         const traits = this.MDP.MDPT.blockTraitsList.sectionHeader as SectionHeaderExt_Traits;
-        localCtx.auto_title_detected = doSectionNumbering(this, doc, false) && traits.autoPageTitle;
+        localCtx.auto_title_detected = doSectionNumbering(this, traits, doc, false) && traits.autoPageTitle;
         if(localCtx.auto_title_detected)
-            doSectionNumbering(this, doc, true);
+            doSectionNumbering(this, traits, doc, true);
         return Promise.resolve();
     },
 
@@ -105,10 +111,11 @@ export const sectionHeader_ext_traits: SectionHeaderExt_Traits = {
     allowCommentLines:      false,
     isInterrupter:          true,
 
-    allowAnonymous:    false,
-    allowCustomLabels: false,
-    allowCustomAnchors:   false,
-    autoPageTitle:     true,
+    allowAnonymous:         false,
+    allowCustomLabels:      false,
+    allowCustomAnchors:     false,
+    autoPageTitle:          true,
+    sectionAwareBlockTypes: [ ],
 
     defaultBlockInstance: {
         level: -1,
@@ -122,17 +129,22 @@ const header_types: Record<string, true> = {
     ext_tier2_major_section: true
 };
 
-export function doSectionNumbering(ctx: ParsingContext, doc: MarkiDocument, autoTitle: boolean) {
+export function doSectionNumbering(ctx: ParsingContext, traits: SectionHeaderExt_Traits, doc: MarkiDocument, autoTitle: boolean) {
     const toc_ctx = getSectionNumbering_ctx(ctx);
     const numberingStack: SectionHeaderNumberingElement[] = [];
     const anonStack: number[] = [];
     let anonLevel = 100, nMajorSections = 0, autoTitlePossible = true, isFirst = true;
     toc_ctx.section_headers = []; // reset
 
+    let B: SectionHeaderBlock | undefined;
+    const finder = Object.fromEntries((traits.sectionAwareBlockTypes || []).map(t => [t, true]));
     for(const B_ of blockIterator(doc.blocks, "full")) {
+        if(finder[B_.type])
+            (B_ as SectionAware).inSection = B;
+
         if(!(B_.type in header_types))
             continue;
-        const B = B_ as Block_Leaf<"sectionHeader"> & SectionHeader_ext;
+        B = B_ as SectionHeaderBlock;
         toc_ctx.section_headers.push(B);
 
         if(B.level === 1) {

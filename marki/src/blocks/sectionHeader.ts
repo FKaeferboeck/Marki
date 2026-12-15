@@ -5,7 +5,6 @@ import { BlockContentIterator, isLineStart, makeBlockContentIterator, sliceLL_to
 
 export interface SectionHeader {
 	level: number;
-	//customTag?: string;
 }
 
 

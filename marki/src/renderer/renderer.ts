@@ -5,6 +5,7 @@ import { AnyBlock, Block, BlockType } from "../markdown-types.js";
 import { DelimRenderHandler, InlineHandlerList, InlineRenderer as InlineRendererInstance, InlineRendererType, InlineRenderHandler } from "./inline-renderer.js";
 import { markdownRendererTraits_standard } from "./renderer-standard.js";
 import { actualizeTab, escapeXML } from "./util.js";
+import { AnyBlockTraits } from "../traits.js";
 
 export type RenderedItem = string | object;
 
@@ -204,6 +205,7 @@ export class MarkdownRendererInstance implements MarkdownRendererTraits {
         return I.add(s);
     }
 
-    // a helper function
+    // helper functions
     isTheSingleton(B: AnyBlock) { return (B === this.ctx.localCtx.singletons[B.type]); }
+    getBlockTraits(type: BlockType): AnyBlockTraits { return this.ctx.MDP.MDPT.getBlockTraits(type, false); }
 } // class MarkdownRendererInstance

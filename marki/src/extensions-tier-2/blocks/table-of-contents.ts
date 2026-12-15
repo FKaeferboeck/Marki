@@ -1,15 +1,13 @@
 import { Block_Extension } from "../../markdown-types.js";
 import { MarkdownRendererInstance, Inserter, EasyInserter } from "../../renderer/renderer.js";
-import { getSectionNumbering_ctx, makeSectionHeader_handle, SectionHeader_ext } from "../../extensions-tier-1/blocks/section-numbering.js";
+import { getSectionNumbering_ctx, makeSectionHeader_handle, SectionAware, SectionHeader_ext } from "../../extensions-tier-1/blocks/section-numbering.js";
 import { measureColOffset } from "../../linify.js";
 import { castExtensionBlock, ExtensionBlockTraits } from "../../traits.js";
 import { tier2_command_block_start } from "../traits.js";
 
-const markdown_major_section_type = "ext_tier2_major_section" as const;
-
 
 export const major_section_ext_traits: ExtensionBlockTraits<SectionHeader_ext> = {
-    blockType: markdown_major_section_type,
+    blockType: "ext_tier2_major_section",
 
     startsHere(LL, B) {
         if(!tier2_command_block_start(this.MDP, LL))
@@ -36,14 +34,19 @@ export const major_section_ext_traits: ExtensionBlockTraits<SectionHeader_ext> =
 
 /******************************************************************************************************************************************/
 
-const markdown_table_of_contents_type = "ext_tier2_table_of_contents" as const;
-
-interface TableOfContentsParams {
+interface TableOfContentsParams extends SectionAware {
     levels: number;
 }
 
-export const markdown_table_of_contents_traits: ExtensionBlockTraits<TableOfContentsParams> = {
-    blockType: markdown_table_of_contents_type,
+interface TableOfContentsTraits_Ext {
+    table_of_contents_title: string;
+}
+
+type TableOfContentsTraits = ExtensionBlockTraits<TableOfContentsParams, TableOfContentsTraits_Ext>;
+
+
+export const markdown_table_of_contents_traits: TableOfContentsTraits = {
+    blockType: "ext_tier2_table_of_contents",
 
     startsHere(LL, B) {
         if(!tier2_command_block_start(this.MDP, LL))
@@ -62,6 +65,8 @@ export const markdown_table_of_contents_traits: ExtensionBlockTraits<TableOfCont
 
     continuesHere: () => "end",
 
+    table_of_contents_title: 'Table of Contents',
+
     allowSoftContinuations: false,
     allowCommentLines: false,
     defaultBlockInstance: { levels: 3 }
@@ -70,14 +75,18 @@ export const markdown_table_of_contents_traits: ExtensionBlockTraits<TableOfCont
 
 
 export function ext_tier2_table_of_contents_render(this: MarkdownRendererInstance, B: Block_Extension, I: Inserter) {
-    if(!castExtensionBlock(B, markdown_table_of_contents_traits))    return;
+    const traits = this.getBlockTraits(B.type) as TableOfContentsTraits;
+    if(!traits || !castExtensionBlock(B, markdown_table_of_contents_traits))
+        return;
+    console.log('TOC', B)
+    
     const ctx = getSectionNumbering_ctx(this.ctx);
     I.add('<fieldset class="table-of-content">');
     const I1 = (new EasyInserter(I)).add(`<legend>`);
     if(B.inlineContent?.length)
         this.renderBlockContent(B, I1, "trimmed");
     else
-        I1.add(ctx.table_of_contents_title);
+        I1.add(traits.table_of_contents_title);
     I.appendInserter(I1.add(`</legend>`));
     for(const B1 of ctx.section_headers) {
         if(B1.level > 2)

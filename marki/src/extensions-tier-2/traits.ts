@@ -48,6 +48,7 @@ export function extendTier2(MDPT: MarkdownParserTraits, MDRT? : MarkdownRenderer
     MDPT.addExtensionBlocks(markdown_doc_title_traits, "last");
     MDPT.addExtensionBlocks(major_section_ext_traits, "last");
     MDPT.addExtensionBlocks(markdown_table_of_contents_traits, "last");
+    sec_traits.sectionAwareBlockTypes.push(markdown_table_of_contents_traits.blockType);
 
     MDPT.addExtensionBlocks(sourceInclude_traits, "first");
 
