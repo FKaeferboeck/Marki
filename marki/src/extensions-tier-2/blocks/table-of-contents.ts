@@ -78,7 +78,6 @@ export function ext_tier2_table_of_contents_render(this: MarkdownRendererInstanc
     const traits = this.getBlockTraits(B.type) as TableOfContentsTraits;
     if(!traits || !castExtensionBlock(B, markdown_table_of_contents_traits))
         return;
-    console.log('TOC', B)
     
     const ctx = getSectionNumbering_ctx(this.ctx);
     I.add('<fieldset class="table-of-content">');
@@ -88,12 +87,22 @@ export function ext_tier2_table_of_contents_render(this: MarkdownRendererInstanc
     else
         I1.add(traits.table_of_contents_title);
     I.appendInserter(I1.add(`</legend>`));
-    for(const B1 of ctx.section_headers) {
-        if(B1.level > 2)
-            continue;
-        const H = makeSectionHeader_handle(B1);
-        const I1 = (new EasyInserter(I)).add(`<div class="level-${B1.level}"><div>${H.label || ''}</div><div><a href="#${H.anchor}">`);
-        I.appendInserter(this.renderBlockContent(B1, I1).add(`</a></div></div>`));
+
+    let i = 0,  minLevel = 0;
+    if(B.inSection) {
+        i = Math.max(ctx.section_headers.findIndex(S => S === B.inSection), 0);
+        minLevel = B.inSection.level;
+    }
+    for(let iN = ctx.section_headers.length;  i < iN; ) {
+        const B1 = ctx.section_headers[i];
+        if(B1.level <= minLevel + B.levels)
+        {
+            const H = makeSectionHeader_handle(B1);
+            const I1 = (new EasyInserter(I)).add(`<div class="level-${B1.level}"><div>${H.label || ''}</div><div><a href="#${H.anchor}">`);
+            I.appendInserter(this.renderBlockContent(B1, I1).add(`</a></div></div>`));
+        }
+        if (++i < iN && ctx.section_headers[i].level <= minLevel)
+            break;
     }
     I.add('</fieldset>');
 };

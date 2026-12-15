@@ -115,6 +115,22 @@ describe('Section numbering', () => {
         '<h1 id="sec-1"><span class="sec-tag">1</span>Sec A</h1>',
         '<h1 id="major-sec-B" class="major-section-header"><span class="sec-tag">B</span>Part the Second</h1>',
         '<h1 id="sec-2"><span class="sec-tag">2</span>Sec B</h1>' ]);
+
+    doTest(6, '$tableofcontents(1)\n# First\n## Inside first\n# Second\n$tableofcontents\n## Inside second', [
+              '<fieldset class="table-of-content">',
+              '<legend>Table of Contents</legend>',
+              '<div class="level-1"><div>1</div><div><a href="#sec-1">First</a></div></div>',
+              '<div class="level-1"><div>2</div><div><a href="#sec-2">Second</a></div></div>',
+              '</fieldset>',
+              '<h1 id="sec-1"><span class="sec-tag">1</span>First</h1>',
+              '<h2 id="sec-1.1"><span class="sec-tag">1.1</span>Inside first</h2>',
+              '<h1 id="sec-2"><span class="sec-tag">2</span>Second</h1>',
+              '<fieldset class="table-of-content">',
+              '<legend>Table of Contents</legend>',
+              '<div class="level-1"><div>2</div><div><a href="#sec-2">Second</a></div></div>',
+              '<div class="level-2"><div>2.1</div><div><a href="#sec-2.1">Inside second</a></div></div>',
+              '</fieldset>',
+              '<h2 id="sec-2.1"><span class="sec-tag">2.1</span>Inside second</h2>' ]);
 });
 
 
