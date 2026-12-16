@@ -1,4 +1,4 @@
-import { getSectionNumbering_ctx } from "src/exports/index-extensions.js";
+import { getSectionNumbering_ctx } from "../../exports/index-extensions.js";
 import { measureColOffset } from "../../linify.js";
 import { Block_Extension } from "../../markdown-types.js";
 import { EasyInserter, Inserter, MarkdownRendererInstance } from "../../renderer/renderer.js";

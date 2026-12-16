@@ -4,6 +4,7 @@ import { getSectionNumbering_ctx, makeSectionHeader_handle, SectionAware, Sectio
 import { measureColOffset } from "../../linify.js";
 import { castExtensionBlock, ExtensionBlockTraits } from "../../traits.js";
 import { tier2_command_block_start } from "../traits.js";
+import { MarkdownParserTraits } from "src/markdown-parser.js";
 
 
 export const major_section_ext_traits: ExtensionBlockTraits<SectionHeader_ext> = {
@@ -42,7 +43,7 @@ interface TableOfContentsTraits_Ext {
     table_of_contents_title: string;
 }
 
-type TableOfContentsTraits = ExtensionBlockTraits<TableOfContentsParams, TableOfContentsTraits_Ext>;
+export type TableOfContentsTraits = ExtensionBlockTraits<TableOfContentsParams, TableOfContentsTraits_Ext>;
 
 
 export const markdown_table_of_contents_traits: TableOfContentsTraits = {
@@ -105,4 +106,12 @@ export function ext_tier2_table_of_contents_render(this: MarkdownRendererInstanc
             break;
     }
     I.add('</fieldset>');
+};
+
+
+export const getTableOfContentsTraits = (MDPT: MarkdownParserTraits) => {
+    const traits = MDPT.getBlockTraits(markdown_table_of_contents_traits.blockType) as TableOfContentsTraits;
+    if(!traits)
+        throw new Error(`Traits for extension ${markdown_table_of_contents_traits.blockType} not available!`);
+    return traits;
 };
